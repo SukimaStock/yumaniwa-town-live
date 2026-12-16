@@ -10,7 +10,7 @@ test('v36 production entry preserves canonical URL, local runtime dependencies, 
  const html=read('works/yumaniwa-tourist-desk/index.html');
  const head=html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1]||'';
  assert.match(head,/<meta name="robots" content="index,follow">/);
- assert.match(head,/<link rel="canonical" href="https:\/\/sukimastock.github.io\/yumaniwa-town\/works\/yumaniwa-tourist-desk\/">/);
+ assert.match(head,/<link rel="canonical" href="https:\/\/yumaniwa\.town\/works\/yumaniwa-tourist-desk\/">/);
  assert.doesNotMatch(head,/noindex/i);
  assert.equal((head.match(/rel="canonical"/g)??[]).length,1);
  assert.match(head,/<title>湯間庭町 観光協会｜町の案内・町内案内図<\/title>/);

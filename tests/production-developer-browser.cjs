@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{
 (async()=>{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const origin='http://127.0.0.1:'+server.address().port;
-    const browser=await chromium.launch({headless:true});const results=[];
+    const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});const results=[];
     const errors=[];
     async function page(options={}){
         const p=await browser.newPage({viewport,...options});

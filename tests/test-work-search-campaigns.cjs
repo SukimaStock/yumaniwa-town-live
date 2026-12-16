@@ -11,7 +11,7 @@ function probe(markup,href,fire=true) {
   const anchors=[...markup.matchAll(/<a[^>]*href="([^"]+)"/g)].map(m=>({value:m[1],getAttribute(){return this.value;},setAttribute(k,v){this.value=v;}}));
   const callbacks=[]; const redirected=[];
   const url=new URL(href);
-  const context={URL,URLSearchParams,document:{addEventListener(name,cb){assert.equal(name,'DOMContentLoaded');callbacks.push(cb);},querySelectorAll(selector){assert.equal(selector,'.actions a, .language a');return anchors;}},window:{location:{href,search:url.search,hash:url.hash,replace(v){redirected.push(new URL(v,href));}}}};
+  const context={location:url,URL,URLSearchParams,document:{addEventListener(name,cb){assert.equal(name,'DOMContentLoaded');callbacks.push(cb);},querySelectorAll(selector){assert.equal(selector,'.actions a, .language a');return anchors;}},window:{location:{href,search:url.search,hash:url.hash,replace(v){redirected.push(new URL(v,href));}}}};
   for(const m of markup.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInNewContext(m[1],context);
   if(fire)callbacks.forEach(cb=>cb());
   return {links:anchors.map(a=>new URL(a.value,href)),raw:anchors.map(a=>a.value),redirected};

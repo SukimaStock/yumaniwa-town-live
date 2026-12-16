@@ -16,12 +16,18 @@
         updateInteractionHint();
         return true;
     }
+    // Missing a path leaves a plain walk alone, never a queued action or warp.
+    function missGroundTap() {
+        if (request && (request.sceneId !== currentScene || request.arrival.type !== 'none')) cancel();
+        if (!request) tapMarkerTimer = 0;
+        return false;
+    }
     function requestGroundMove(x, y) {
-        cancel();
-        if (!canInteract() || !isWalkableTile(x, y)) return false;
+        if (!canInteract()) { cancel(); return false; }
+        if (!isWalkableTile(x, y)) return missGroundTap();
         var start = getPlayerTile();
         var path = findPath(start.x, start.y, x, y);
-        return path ? begin(path, {x:x, y:y}, {type:'none'}) : false;
+        return path ? begin(path, {x:x, y:y}, {type:'none'}) : missGroundTap();
     }
     function requestTrigger(id) {
         cancel();
@@ -40,8 +46,7 @@
         return path ? begin(path, tile, {type:'edgeWarp', side:candidate.side}) : false;
     }
     function requestTap(x, y) {
-        cancel();
-        if (!canInteract()) return false;
+        if (!canInteract()) { cancel(); return false; }
         var trigger = getTapPartTriggerAtTile(x, y) ||
             getDirectTapTriggerCandidate(x, y, getTapManagedTriggerIds());
         // A selected but unreachable trigger must not fall through to another action.
@@ -69,6 +74,7 @@
         var dy = target.y * TILE_SIZE + TILE_SIZE / 2 - (hitbox.y + hitbox.h / 2);
         var dist = Math.sqrt(dx * dx + dy * dy);
         if (dist < player.speed) {
+            if(checkCollision(player.x+dx,player.y+dy)){cancel();return false}
             player.x += dx; player.y += dy;
             request.pathIndex++;
             completeIfArrived();
@@ -90,6 +96,7 @@
         if (!trigger || trigger.enabled === false || !isPlayerNearTrigger(trigger)) return false;
         var sceneId = currentScene;
         faceTrigger(trigger);
+        if (sceneId==='leisure_center_map' && usesPixelMap()) window.townPixel.wake(id);
         var payload = trigger;
         if (trigger.id === 'station_ghost_npc_trigger' && window.YUMANIWA_GHOST_NPC) {
             payload = window.YUMANIWA_GHOST_NPC.prepareActivation(trigger);
@@ -144,6 +151,7 @@
     }
 
     function getTownTriggerById(triggerId) {
+        const door=triggerId&&window.townPixel?.streetDoor(triggerId);if(door)return door;
         if (!triggerId || !window.triggers) return null;
 
         for (var i = 0; i < triggers.length; i++) {
@@ -373,7 +381,7 @@
 
                 if (!best || score < best.score) {
                     best = {
-                        side: warp.side,
+                        target:warp.target,side: warp.side,
                         tile: { x: goalX, y: goalY },
                         score: score
                     };
@@ -386,6 +394,7 @@
 
     function dispatchTrigger(trigger) {
         if (!trigger) return false;
+        if (trigger.door) return window.townPixel.openStreetDoor(trigger);
 
         if (trigger.id === "tourist_map") {
             openStationGuideMap();
@@ -405,6 +414,7 @@
         }
 
         if (trigger.type === "inspect") {
+            if (window.townStillness?.reveal(trigger)) return true;
             showMessage(trigger.text);
             return true;
         }
@@ -431,8 +441,8 @@
     }
 
     window.YUMANIWA_TOWN_INTERACTION = {
-        requestGroundMove: requestGroundMove, requestTrigger: requestTrigger,
-        requestEdgeWarp: requestEdgeWarp, requestTap: requestTap,
+        requestGroundMove: requestGroundMove, missGroundTap: missGroundTap, requestTrigger: requestTrigger,
+        requestEdgeWarp: requestEdgeWarp, requestTap: requestTap,edgeAt:getEdgeWarpTapCandidate,
         update: update, cancel: cancel, activateTrigger: activateTrigger, handleAction: handleAction,
         isMoving: function () { return !!request && request.pathIndex < request.path.length; },
         getRequest: function () { return request ? JSON.parse(JSON.stringify(request)) : null; }

@@ -2,8 +2,8 @@
 (function (root) {
   "use strict";
   root.ROJIURA_ANALYTICS_CONFIG = Object.freeze({
-    enabled: true,
-    domain: "sukimastock.github.io",
+    enabled: root.location.origin === "https://yumaniwa.town",
+    domain: "yumaniwa.town",
     endpoint: "https://plausible.io/api/event",
     build: "update105",
     captureOnLocalhost: false,

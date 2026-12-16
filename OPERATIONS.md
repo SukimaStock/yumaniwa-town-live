@@ -1,10 +1,14 @@
 # 湯間庭町 安全運用ルール
 
+**新本番は SukimaStock/yumaniwa-town-live（https://yumaniwa.town/）。旧版 SukimaStock/yumaniwa-town は保存専用。通常のリリースで変更・転送しない。**
+
+制作元は yumaniwa-town-staging。公開を承認した差分だけをこのリポジトリで検証し、PRを通す。旧版の保存データは移行・同期しない。新旧の配信先・計測先・復元先は分ける。
+
 **制作ルールの正本は [Staging](https://github.com/SukimaStock/yumaniwa-town-staging/blob/main/AGENTS.md) に置く。本番は公開中の町を保守し、承認された変更だけを受け入れる。**
 
 - 日常の編集・作品追加・町の調整は `yumaniwa-town-staging`
 - YumaniwaDesk は staging 専用
-- 本番 `yumaniwa-town` の main に直接書き込まない
+- 本番 `yumaniwa-town-live` の main に直接書き込まない
 - 本番反映は production 用 branch → PR → Production Safety Checks → merge
 - 緊急で本番を直接修正した場合も、共通部分の修正を必ず staging へ戻す
 

@@ -85,7 +85,7 @@ var player = {
 var isMessageOpen = false;
 var pendingWarp = null;
 
-// 開発モードを戻すときは、この値だけ true にしてください。
+// developer-access.js opts in on Staging or an explicit local preview.
 var DEV_MODE_ENABLED = false;
 var debugMode = false;
 var keys = {};
@@ -271,8 +271,16 @@ function getTownPixelSnapSettings(baseZoom) {
         return settings;
     }
 
-    // 現在の見た目から大きく変えない範囲だけ、整数 physical px / world px に寄せる。
+    // Keep a source dot on a whole number of display pixels in the native
+    // map. The editor and the image fallback keep their original tolerance.
+    var nativeMap = pixelDistrictReady(activeTownSceneDef?.id);
     var targetPhysicalPixelsPerWorld = Math.max(1, Math.round(rawPhysicalPixelsPerWorld));
+    if (nativeMap) {
+        settings.frame = rect;
+        // At low resolutions rounding down can expose space beyond the map.
+        targetPhysicalPixelsPerWorld = Math.max(targetPhysicalPixelsPerWorld,
+            Math.ceil(rect.height * dpr / (MAP_HEIGHT * TILE_SIZE)));
+    }
     var snappedZoom = targetPhysicalPixelsPerWorld / physicalPixelsPerCanvasPx;
     var zoomCorrection = Math.abs((snappedZoom / baseZoom) - 1);
 
@@ -281,7 +289,7 @@ function getTownPixelSnapSettings(baseZoom) {
     if (
         isFinite(snappedZoom) &&
         snappedZoom > 0 &&
-        zoomCorrection <= YUMANIWA_PIXEL_SNAP_MAX_ZOOM_CORRECTION
+        (nativeMap || zoomCorrection <= YUMANIWA_PIXEL_SNAP_MAX_ZOOM_CORRECTION)
     ) {
         settings.zoom = snappedZoom;
         settings.physicalPixelsPerWorld = targetPhysicalPixelsPerWorld;
@@ -486,7 +494,7 @@ function getPointerTile(e) {
 
     var cam = getCamera();
     var worldX = (point.x / cam.zoom) + cam.cameraX;
-    var worldY = (point.y / cam.zoom) + cam.cameraY;
+    var worldY = (point.y * cam.viewH / canvas.height) + cam.cameraY;
     var tileX = Math.floor(worldX / TILE_SIZE);
     var tileY = Math.floor(worldY / TILE_SIZE);
 
@@ -518,6 +526,18 @@ var rpgMenuCursorIndex = 0;
 // 町内コンテンツ用: 触れるらくがき・itch.ioゲームを iframe 内で開く共通プレイヤー
 var isWorkPlayerOpen = false;
 var currentWorkId = null;
+// Local works can leave an item only once their own document has loaded.
+// Ignore a cancelled request, a previous document, and the reader's iframe.
+var displayedWork = null;
+function rememberWorkFrame(frame) {
+    const layer = document.getElementById('work-player');
+    if (!currentWorkId || !layer || layer.inert || !layer.classList.contains('visible')) return;
+    const doc = frame.contentDocument;
+    if (!doc || doc.URL === 'about:blank' || doc.readyState !== 'complete' ||
+        !doc.body?.childElementCount || /^404\b/.test(doc.title)) return;
+    if (doc.URL.split('#')[0] !== frame.src.split('#')[0]) return;
+    displayedWork = currentWorkId;
+}
 var workPlayerReturnDestinationId = null;
 
 var workPlayerReturnDestinationId = null;
@@ -1132,6 +1152,10 @@ function scheduleTownBackgroundIdle(callback, delayMs) {
     }, Math.max(0, Number(delayMs) || 0));
 }
 
+function pixelDistrictReady(id) {
+    return !!(window.townPixel?.readyFor?.(id) && usesPixelMap());
+}
+
 function scheduleDeferredTownSceneBackgrounds() {
     if (townDeferredBackgroundScheduled) return;
     townDeferredBackgroundScheduled = true;
@@ -1160,6 +1184,8 @@ function scheduleDeferredTownSceneBackgrounds() {
 
     function loadNext() {
         if (townDeferredBackgroundRunning) return;
+        // The original image renderer still loads on demand for editing or fallback.
+        if (pixelDistrictReady(activeTownSceneDef?.id)) townDeferredBackgroundQueue.length = 0;
 
         if (!townDeferredBackgroundQueue.length) {
             finishAll();
@@ -1225,6 +1251,7 @@ function announceTownArrivalReady() {
 // The transition owns the timeout. This subscription only reports readiness;
 // disposal makes an already queued image callback inert without cancelling the cache load.
 function waitForTownSceneBackground(sceneId, done) {
+    if (pixelDistrictReady(sceneId)) { done(); return; }
     var finished = false;
     function finish() {
         if (finished) return;
@@ -1249,6 +1276,10 @@ function loadTownSceneBackground(def) {
     bgLoaded = false;
     bgError = false;
 
+    if (window.YUMANIWA_ARRIVAL_READY && pixelDistrictReady(def.id)) {
+        bgImage = null;
+        return;
+    }
     var bgPath = def.backgroundImagePath;
 
     var entry = preloadTownSceneBackgroundAsset(bgPath, function(doneEntry) {
@@ -1348,7 +1379,8 @@ function applyTownSceneDefinition(sceneId, spawnKey, transitionToken) {
     areaZones = def.areaZones;
 
     var propApi = window.YUMANIWA_STATION_PLAZA_PROPS;
-    if (propApi && typeof propApi.preloadSceneProps === 'function') {
+    if (usesPixelMap()) window.townPixel.prepareDistrict?.(sceneId);
+    if (!pixelDistrictReady(sceneId) && propApi && typeof propApi.preloadSceneProps === 'function') {
         propApi.preloadSceneProps(def, {
             priority: 'high',
             retryOnError: true,
@@ -1575,7 +1607,7 @@ var STATION_GUIDE_MAP_HOTSPOTS = [
     },
     {
         id: "yumado",
-        label: "大通り",
+        label: "湯窓通り",
         subLabel: "通り",
         kind: "place",
         target: "yumado_street_map",
@@ -1595,7 +1627,7 @@ var STATION_GUIDE_MAP_HOTSPOTS = [
         id: "station",
         label: "湯間庭駅",
         kind: "message",
-        text: "湯間庭駅。\n\nのんびりしたローカル線の小さな駅だ。\nここから、湯気と看板の町歩きが始まる。",
+        text: "湯間庭駅。\n\nのんびりしたローカル線の小さな駅。",
         rect: { left: 30.0, top: 74.0, width: 31.0, height: 26.0 }
     },
     {
@@ -1608,7 +1640,7 @@ var STATION_GUIDE_MAP_HOTSPOTS = [
     },
     {
         id: "onsen",
-        label: "温泉方面",
+        label: "湯けむり坂",
         subLabel: "町の奥へ",
         kind: "place",
         target: "onsen_slope_map",
@@ -1750,12 +1782,14 @@ function setupStationGuideMapLoadingLayer(layer) {
     }
 
     layer.appendChild(loading);
+    window.TownLanguage?.render(loading);
 }
 
 function setStationGuideMapLoadingLabel(text) {
     var label = document.getElementById("station-guide-map-loading-label");
     if (label) {
         label.textContent = text || "地図を広げています…";
+        window.TownLanguage?.render(label);
     }
 }
 
@@ -1933,6 +1967,7 @@ function showTownLoading(label) {
 
     if (labelEl) {
         labelEl.textContent = label || TOWN_ARRIVAL_TEXT;
+        window.TownLanguage?.render(labelEl);
     }
 
     if (townArrivalLoadingHideTimer) {
@@ -2156,6 +2191,7 @@ function changeSceneWithTownFade(sceneId, spawnKey) {
         return false;
     }
 
+    if (usesPixelMap()) window.townPixel.prepareDistrict?.(sceneId);
     return playTownRpgFadeTransition(
         function(token) {
             return changeTownScene(sceneId, spawnKey, token);
@@ -2220,6 +2256,10 @@ function appendStationGuideMapLabels(layer) {
         badge.className = "station-guide-map-label";
         badge.style.left = spot.badge.left + "%";
         badge.style.top = spot.badge.top + "%";
+        // English labels can wrap to two lines. Center them inside their tap targets.
+        badge.style.setProperty('--target-x', (spot.rect.left + spot.rect.width / 2) + '%');
+        badge.style.setProperty('--target-y', (spot.rect.top + spot.rect.height / 2) + '%');
+        badge.style.setProperty('--target-width', spot.rect.width + '%');
 
         var mainLabel = document.createElement("span");
         mainLabel.className = "station-guide-map-label-main";
@@ -2252,7 +2292,7 @@ function getOrCreateStationGuideMapLayer() {
         '<div class="station-guide-map-backdrop" aria-hidden="true"></div>' +
         '<div class="station-guide-map-window" role="dialog" aria-modal="true" aria-label="駅前案内図">' +
         '<div class="station-guide-map-toolbar">' +
-        '<div class="station-guide-map-hint">行き先をタップ</div>' +
+        '<div class="station-guide-map-hint" role="status" aria-live="polite">行き先をタップ</div>' +
         '<button class="station-guide-map-close" type="button" aria-label="地図を閉じる">閉じる</button>' +
         '</div>' +
         '<div class="station-guide-map-image-wrap">' +
@@ -2313,6 +2353,7 @@ function getOrCreateStationGuideMapLayer() {
     }
 
     appendStationGuideMapLabels(layer);
+    window.TownLanguage?.render(layer);
     return layer;
 }
 
@@ -2325,15 +2366,14 @@ function openStationGuideMap() {
     if (!layer) return;
 
     isStationGuideMapOpen = true;
+    window.townStillness?.mapOpened();
+    void layer.offsetWidth;
+    const hint=layer.querySelector('.station-guide-map-hint');
+    if(hint)hint.textContent=window.TownLanguage?.text('行き先をタップ')||'行き先をタップ';
     prepareStationGuideMapOpening(layer);
 
     var params = new URLSearchParams(window.location.search || "");
-    var debugAllowed =
-        params.get("debugMap") === "1" &&
-        (
-            location.hostname.indexOf("yumaniwa-town-staging") !== -1 ||
-            location.search.indexOf("dev=1") !== -1
-        );
+    var debugAllowed = DEV_MODE_ENABLED && params.get("debugMap") === "1";
 
     layer.dataset.debugHotspots = debugAllowed ? "true" : "false";
 
@@ -2375,6 +2415,13 @@ function closeStationGuideMap() {
 
 function handleStationGuideMapHotspot(spot) {
     if (!spot) return;
+    if (spot.kind === 'close') { closeStationGuideMap(); return; }
+    const label=document.querySelector('#station-guide-map-layer .station-guide-map-hint');
+    if (label) {
+        const caption=spot.kind==='message'?spot.text.split('\n').pop():'行き先をタップ';
+        label.textContent=window.TownLanguage?.text(caption)||caption;
+    }
+    if (spot.kind==='message') return;
     showStationGuideMapConfirm(spot);
 }
 
@@ -2489,7 +2536,7 @@ function getStationGuideMapConfirmText(spot) {
     if (!spot) return "この場所へ移動しますか？";
 
     if (spot.kind === "message") {
-        return spot.text || "この場所は、まだ準備中です。";
+        return spot.text || "まだ準備中です。";
     }
 
     if (spot.kind === "close") {
@@ -2530,6 +2577,7 @@ function showStationGuideMapConfirm(spot) {
     var panel = getOrCreateStationGuideMapConfirmPanel();
     if (!panel) return;
 
+    void panel.offsetWidth;
     var title = panel.querySelector(".station-guide-map-confirm-title");
     var body = panel.querySelector(".station-guide-map-confirm-body");
     var confirmButton = panel.querySelector("button[data-action='confirm']");
@@ -2541,6 +2589,7 @@ function showStationGuideMapConfirm(spot) {
 
     if (body) {
         body.textContent = getStationGuideMapConfirmText(spot);
+        body.scrollTop = 0;
     }
 
     var actionLabel = getStationGuideMapConfirmActionLabel(spot);
@@ -2561,6 +2610,7 @@ function showStationGuideMapConfirm(spot) {
         layer.classList.add("confirming");
     }
 
+    window.TownLanguage?.render(panel);
     panel.classList.add("visible");
     panel.setAttribute("aria-hidden", "false");
 
@@ -2620,6 +2670,7 @@ function confirmStationGuideMapMove() {
             return;
         }
 
+        if (targetIsTownScene && usesPixelMap()) window.townPixel.prepareDistrict?.(spot.target);
         playStationGuideMapDarkTransition(function(token) {
             closeStationGuideMap();
 
@@ -2695,12 +2746,14 @@ function openTownPlaceFromRoute(placeId) {
         // 物理端末から開いた時の位置保存・復元は変更しない。
         var returnScene = DESTINATIONS[placeId].returnScene;
         if (isTownScene(returnScene) && !changeTownScene(returnScene)) return false;
-        changeScene(placeId);
+        if (!changeScene(placeId)) return false;
     }
 
     if (!isTownScene(placeId) && placeId !== "shinpo_board") {
         destinationViewMode = getDestinationListViewMode(placeId);
         renderDestination();
+        // A direct visit opens the menu without firing the physical post trigger.
+        if (placeId === 'town_feedback_box') window.YumaniwaMemory?.recordFlag('feedbackBoxSeen');
     }
 
     return true;
@@ -2933,7 +2986,7 @@ window.onload = function() {
     // setupWorkPlayerEvents の後に呼ぶことで、戻るボタンや iframe の準備完了後に開ける。
     openInitialTownRouteFromUrl();
 
-    requestAnimationFrame(gameLoop);
+    startTownLoop();
 
     setTimeout(function() {
         updateCurrentArea();
@@ -2944,13 +2997,14 @@ window.onload = function() {
 };
 
 function resizeCanvas() {
+    townClock.forceDraw = true;
     applyTownPageFrameStyle();
     updateTownCameraZoomForViewport();
 
     updateCurrentGameViewSizeFromScreen();
 
-    canvas.width = GAME_VIEW_W;
-    canvas.height = getCurrentGameViewH();
+    if (canvas.width !== GAME_VIEW_W) canvas.width = GAME_VIEW_W;
+    if (canvas.height !== getCurrentGameViewH()) canvas.height = getCurrentGameViewH();
 
     applyCanvasDisplaySize();
 
@@ -2975,7 +3029,7 @@ function loadPlayerSprites() {
             var dir = dirs[d];
             var image = new Image();
 
-            image.src = PLAYER_SPRITE_PATHS[pose][dir];
+            image.src = window.townPixel?.localAsset(PLAYER_SPRITE_PATHS[pose][dir]) || PLAYER_SPRITE_PATHS[pose][dir];
             playerSprites[pose][dir] = image;
         }
     }
@@ -3009,6 +3063,7 @@ function updatePlayerWalkAnimation(movedDistance) {
     // 動き始めた最初のフレームから walk を出す。
     if (!player.walkWasMoving) {
         player.walkWasMoving = true;
+        player.walkPhase = 0;
         player.walkFrame = 1;
         player.walkDistance = 0;
         return;
@@ -3018,6 +3073,7 @@ function updatePlayerWalkAnimation(movedDistance) {
 
     while (player.walkDistance >= PLAYER_WALK_STEP_PX) {
         player.walkDistance -= PLAYER_WALK_STEP_PX;
+        player.walkPhase = (player.walkPhase + 1) % 4;
         player.walkFrame = player.walkFrame === 0 ? 1 : 0;
     }
 }
@@ -3029,7 +3085,7 @@ function getPlayerSpritePose() {
 
 function drawPlayerSprite(px, py) {
     var pose = getPlayerSpritePose();
-    var sprite = playerSprites[pose] && playerSprites[pose][player.dir];
+    var sprite = window.townWalkingCell?.(player.dir) || (playerSprites[pose] && playerSprites[pose][player.dir]);
 
     if (!sprite || !sprite.complete || !sprite.naturalWidth) {
         drawFallbackPlayer(px, py);
@@ -3076,6 +3132,7 @@ function rebuildCollisionGridFromBase() {
     collisionGrid = cloneCollisionGrid(baseCollisionGrid);
     applyTownPartCollisionToGrid(collisionGrid);
     carveTownEdgeWarpTiles(activeTownSceneDef);
+    window.townPixel?.refreshDetails();
 }
 
 function getPlayerTile() {
@@ -3274,10 +3331,21 @@ function drawTownDevOverlay(cam) {
 
 function isWalkableTile(tx, ty) {
     if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT) return false;
-    return collisionGrid[ty][tx] === 1;
+    return collisionGrid[ty][tx] === 1 && (!usesPixelMap() || !window.townPixel.blocked(tx,ty));
 }
 
-function findPath(startX, startY, goalX, goalY) {
+// A retained editor session owns rendering, hit testing and paths until it ends.
+// The original runtime remains usable while the optional pixel layer loads.
+function usesPixelMap() {
+    return !!window.townPixel && !debugMode && !isEditMode &&
+        !window.YUMANIWA_EDITOR_SESSION.current() && !window.townPixel.failed?.(activeTownSceneDef?.id);
+}
+function findPath(startX,startY,goalX,goalY) {
+    const route = usesPixelMap() ? window.townPixel.path : tileRoute;
+    return route(startX,startY,goalX,goalY);
+}
+
+function tileRoute(startX, startY, goalX, goalY) {
     if (!isWalkableTile(goalX, goalY)) return null;
     if (startX === goalX && startY === goalY) return [];
 
@@ -3294,7 +3362,7 @@ function findPath(startX, startY, goalX, goalY) {
 
     while (queue.length > 0) {
         var cur = queue.shift();
-        
+
         if (cur.x === goalX && cur.y === goalY) {
             return cur.path;
         }
@@ -3303,7 +3371,7 @@ function findPath(startX, startY, goalX, goalY) {
             var nx = cur.x + dirs[i].dx;
             var ny = cur.y + dirs[i].dy;
 
-            if (isWalkableTile(nx, ny) && !visited[ny][nx]) {
+            if (isWalkableTile(nx, ny) && !visited[ny][nx] && (!usesPixelMap() || window.townPixel.detailEdge(cur.x,cur.y,nx,ny))) {
                 visited[ny][nx] = true;
                 var newPath = cur.path.slice();
                 newPath.push({ x: nx, y: ny });
@@ -3343,7 +3411,20 @@ function getTileDistanceToTriggerCenter(tileX, tileY, trigger) {
     return Math.sqrt(dx * dx + dy * dy);
 }
 
+// The ghost can be walked through. Approach from one side, but allow
+// conversation on the same tile when the player walks there manually.
+function ghostTileDistance(x, y, area) {
+    var dx = Math.max(area.x - x, x - (area.x + area.w - 1), 0);
+    var dy = Math.max(area.y - y, y - (area.y + area.h - 1), 0);
+    return dx + dy;
+}
+
 function findApproachTileForTrigger(trigger) {
+    if(trigger?.door){
+        const tile={x:trigger.area.x,y:7},at=getPlayerTile();
+        const path=findPath(at.x,at.y,tile.x,tile.y);
+        return path?{tile,path}:null;
+    }
     if (!trigger || !trigger.area) return null;
 
     var startTile = getPlayerTile();
@@ -3361,6 +3442,7 @@ function findApproachTileForTrigger(trigger) {
             for (var x = minX; x <= maxX; x++) {
                 if (!isWalkableTile(x, y) || !isTileInsideRectWithPadding(x, y, trigger.area, 2)) continue;
 
+                if (isDedicatedGhostTrigger(trigger) && ghostTileDistance(x, y, trigger.area) !== 1) continue;
                 var path = findPath(startTile.x, startTile.y, x, y);
                 if (!path) continue;
 
@@ -3387,6 +3469,7 @@ function findApproachTileForTrigger(trigger) {
 }
 
 function faceTrigger(trigger) {
+    if(trigger?.door){player.dir='up';return;}
     if (!trigger || !trigger.area) return;
 
     var playerTile = getPlayerTile();
@@ -3440,9 +3523,11 @@ function faceTrigger(trigger) {
 
 
 function isPlayerNearTrigger(trigger) {
+    if(trigger?.door)return window.townPixel.atDoor(trigger.door);
     if (!trigger || !trigger.area) return false;
 
     var tile = getPlayerTile();
+    if (isDedicatedGhostTrigger(trigger)) return ghostTileDistance(tile.x, tile.y, trigger.area) <= 1;
     return isTileInsideRectWithPadding(tile.x, tile.y, trigger.area, 2);
 }
 
@@ -3453,7 +3538,9 @@ function getCamera() {
     var pixelSnap = getTownPixelSnapSettings(GAME_CAMERA_ZOOM);
     var zoom = pixelSnap.zoom;
     var viewW = GAME_VIEW_W / zoom;
-    var viewH = getCurrentGameViewH() / zoom;
+    var viewH = pixelSnap.frame
+        ? pixelSnap.frame.height * pixelSnap.dpr / pixelSnap.physicalPixelsPerWorld
+        : getCurrentGameViewH() / zoom;
     var mapPixelW = MAP_WIDTH * TILE_SIZE;
     var mapPixelH = MAP_HEIGHT * TILE_SIZE;
 
@@ -3807,6 +3894,7 @@ function setupInteractionHintButton() {
         }
     }
 
+    townPressResets.push(cancelPress);
     hint.addEventListener(
         "pointerdown",
         beginPress,
@@ -3924,19 +4012,7 @@ function setupEvents() {
         }
     );
 
-    window.addEventListener(
-        "blur",
-        clearDpadInput
-    );
-
-    document.addEventListener(
-        "visibilitychange",
-        function() {
-            if (document.hidden) {
-                clearDpadInput();
-            }
-        }
-    );
+    window.addEventListener("blur", releaseTownInput);
 
     function stopProp(e) {
         e.stopPropagation();
@@ -3960,6 +4036,8 @@ function setupEvents() {
             }
 
             window.YUMANIWA_TOWN_INTERACTION.cancel();
+            // A short press can end before the next animation frame.
+            if (canControlTownPlayer() && tryTownEdgeWarp(dir)) return;
             dpad[dir] = true;
             el.classList.add("pressed");
 
@@ -4022,6 +4100,16 @@ function setupEvents() {
     bindDpadButton("btn-down", "down");
     bindDpadButton("btn-left", "left");
     bindDpadButton("btn-right", "right");
+
+    // Keep the four direction buttons exclusive. In the transparent gaps
+    // and outer thumb rest, allow a direct hit on an exhibit, never a walk.
+    const pad = document.getElementById("dpad");
+    pad.addEventListener("pointerdown", function(e) {
+        if (e.target !== pad || !usesPixelMap() || !canControlTownPlayer()) return;
+        e.preventDefault();
+        const tile = getPointerTile(e);
+        if (tile) window.townPixel.touchTown(tile, { objectsOnly: true });
+    }, { passive: false });
 
     var actionButton =
         document.getElementById("btn-action");
@@ -4147,6 +4235,7 @@ function setupEvents() {
                 return;
             }
 
+
             if (
                 isEditMode &&
                 editTarget === 'props'
@@ -4198,7 +4287,8 @@ function setupEvents() {
                 return;
             }
 
-            window.YUMANIWA_TOWN_INTERACTION.requestTap(tileX, tileY);
+            if (usesPixelMap()) window.townPixel.touchTown(tappedTile);
+            else window.YUMANIWA_TOWN_INTERACTION.requestTap(tileX, tileY);
         }
     );
 
@@ -4206,6 +4296,7 @@ function setupEvents() {
         'pointermove',
         function(e) {
             e.preventDefault();
+
 
             if (!debugMode && !isEditMode) {
                 return;
@@ -4234,17 +4325,17 @@ function setupEvents() {
 
     canvas.addEventListener(
         'pointerup',
-        finishPartEditorDrag
+        function () { finishPartEditorDrag(); }
     );
 
     canvas.addEventListener(
         'pointercancel',
-        finishPartEditorDrag
+        function () { finishPartEditorDrag(); }
     );
 
     canvas.addEventListener(
         'lostpointercapture',
-        finishPartEditorDrag
+        function () { finishPartEditorDrag(); }
     );
 }
 
@@ -4264,6 +4355,7 @@ function setupMessageLayerEvents() {
     if (msgWin) {
         // The click following a hint tap can land on the newly opened dialog.
         var pressedInMessage = false;
+        townPressResets.push(function() { pressedInMessage = false; });
         msgWin.addEventListener('pointerdown', function() { pressedInMessage = true; });
         msgWin.addEventListener('pointercancel', function() { pressedInMessage = false; });
         msgWin.addEventListener('pointerleave', function(e) {
@@ -4307,6 +4399,7 @@ function bindTownEditorDraft() {
 
 function closeTownEditor() {
     finishPartEditorDrag();
+
     window.YUMANIWA_TOWN_INTERACTION.cancel();
     pendingWarp = null;
     document.getElementById('editor-panel').style.display = 'none';
@@ -6512,11 +6605,110 @@ function handleEditorTap(tx, ty) {
 
 // Full-file Town Editor export was retired.
  // town-editor-safe-export.js owns the single session diff-v1 export.
- 
+
 // ==========================================
 // 6. メインループと更新・判定
 // ==========================================
-function gameLoop() { update(); draw(); requestAnimationFrame(gameLoop); }
+// Keep movement, collisions and interaction timers in their original 60 Hz units.
+// The browser may deliver 30, 60 or 120 frames per second. Never replay a long stall.
+const TOWN_STEP_MS = 1000 / 60;
+const townClock = {
+    started: false, away: false, frame: null, last: null, remainder: 0,
+    sinceDraw: 0, lastActive: 0, forceDraw: true
+};
+
+const townPressResets = [];
+function releaseTownInput() {
+    keys = {};
+    clearDpadInput();
+    for (const reset of townPressResets) reset();
+}
+
+function pauseTownLoop() {
+    window.townStillness?.reset();
+    if (townClock.frame !== null) cancelAnimationFrame(townClock.frame);
+    townClock.frame = null;
+    townClock.last = null;
+    releaseTownInput();
+    window.YUMANIWA_TOWN_INTERACTION.cancel();
+    tapMarkerTimer = 0;
+    player.isMoving = false;
+    updatePlayerWalkAnimation(0);
+}
+
+function resumeTownLoop() {
+    if (!townClock.started || townClock.away || document.hidden || townClock.frame !== null) return;
+    townClock.last = null;
+    townClock.remainder = 0;
+    townClock.forceDraw = true;
+    townClock.frame = requestAnimationFrame(gameLoop);
+}
+
+function startTownLoop() {
+    if (townClock.started) return;
+    townClock.started = true;
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden) pauseTownLoop();
+        else resumeTownLoop();
+    });
+    window.addEventListener('pagehide', function() {
+        townClock.away = true;
+        pauseTownLoop();
+    });
+    window.addEventListener('pageshow', function() {
+        townClock.away = false;
+        resumeTownLoop();
+    });
+    resumeTownLoop();
+}
+
+function townDrawInterval(now, moving) {
+    if (isEditMode || debugMode || isWorkPlayerOpen || window.YUMANIWA_TOWN_TRANSITION.isActive()) return 1;
+    if (isStationGuideMapOpen || !isTownScene(currentScene)) return 5;
+    if (isMessageOpen) return 4;
+    if (moving || player.isMoving || tapMarkerTimer > 0) {
+        townClock.lastActive = now;
+        return 1;
+    }
+    return now - townClock.lastActive < 3000 ? 2 : 3;
+}
+
+function gameLoop(now) {
+    townClock.frame = null;
+    if (document.hidden || townClock.away) return;
+
+    // Both work fades need a live town. The opaque work sleeps until close.
+    const layer = isWorkPlayerOpen && document.getElementById('work-player');
+    if (layer && !layer.inert && layer.classList.contains('visible') &&
+        layer.getAnimations && !layer.getAnimations().length) {
+        player.isMoving = false;
+        updatePlayerWalkAnimation(0);
+        return;
+    }
+
+    if (townClock.last === null) townClock.lastActive = now;
+    const elapsed = Math.max(0, now - (townClock.last ?? now));
+    townClock.last = now;
+    townClock.remainder += Math.min(elapsed, 5 * TOWN_STEP_MS);
+    // Small tolerance for fractional and precision-reduced frame timestamps.
+    const steps = Math.floor((townClock.remainder + 0.5) / TOWN_STEP_MS);
+    townClock.remainder -= steps * TOWN_STEP_MS;
+    const moving = player.isMoving;
+    for (let i = 0; i < steps; i++) {
+        update();
+        if (!canControlTownPlayer()) break;
+    }
+
+    townClock.sinceDraw += steps;
+    const interval = townDrawInterval(now, moving);
+    if (townClock.forceDraw || townClock.sinceDraw >= interval) {
+        townClock.sinceDraw %= interval;
+        window.townStillness?.step(now);
+        townClock.forceDraw = false;
+        draw();
+    }
+    townClock.frame = requestAnimationFrame(gameLoop);
+}
 
 function update() {
     if (!canControlTownPlayer()) {
@@ -6539,7 +6731,7 @@ function update() {
         var beforeManualY = player.y;
 
         window.YUMANIWA_TOWN_INTERACTION.cancel();
-        
+
         if (dx !== 0 && dy !== 0) {
             dx *= 0.7071;
             dy *= 0.7071;
@@ -6565,19 +6757,14 @@ function update() {
 
         // 壁に当たって動いていない時は、足踏みしない。
         player.isMoving = movedDistance > 0.01;
-        
+
         updateUI();
         updateInteractionHint();
         updateCurrentArea();
 
-        var warpSide = null;
-        if (player.isMoving) {
-            if (player.dir === 'left' && (keys['ArrowLeft'] || keys['a'] || keys['A'] || dpad.left)) warpSide = 'left';
-            if (player.dir === 'right' && (keys['ArrowRight'] || keys['d'] || keys['D'] || dpad.right)) warpSide = 'right';
-            if (player.dir === 'up' && (keys['ArrowUp'] || keys['w'] || keys['W'] || dpad.up)) warpSide = 'up';
-            if (player.dir === 'down' && (keys['ArrowDown'] || keys['s'] || keys['S'] || dpad.down)) warpSide = 'down';
-        }
-        if (warpSide && tryTownEdgeWarp(warpSide)) return;
+        // At a clamped map limit the player can press outward without moving.
+        // Use net input, and still require the matching exit tile in tryTownEdgeWarp.
+        if ((dx || dy) && tryTownEdgeWarp(player.dir)) return;
     } else {
         // 経路の最初・最後の短い一歩も含め、タップ移動中は歩行アニメを維持する。
         var tapPathWasActive = window.YUMANIWA_TOWN_INTERACTION.isMoving();
@@ -6627,6 +6814,7 @@ function getPlayerHitbox(x, y) { return { x: x + 3, y: y + 10, w: 10, h: 6 }; }
 
 function checkCollision(x, y) {
     var rect = getPlayerHitbox(x, y);
+    if (usesPixelMap() && window.townPixel.touchesDetail(rect.x,rect.y,rect.w,rect.h)) return true;
     var points = [
         { x: rect.x, y: rect.y }, { x: rect.x + rect.w - 1, y: rect.y },
         { x: rect.x, y: rect.y + rect.h - 1 }, { x: rect.x + rect.w - 1, y: rect.y + rect.h - 1 }
@@ -6643,6 +6831,7 @@ function checkCollision(x, y) {
 function isColliding(r1, r2) { return r1.x < r2.x + r2.w && r1.x + r1.w > r2.x && r1.y < r2.y + r2.h && r1.y + r1.h > r2.y; }
 
 function getNearbyTrigger() {
+    const door=window.townPixel?.streetDoor();if(door)return door;
     var checkX = player.x;
     var checkY = player.y;
     var checkSize = TILE_SIZE;
@@ -6665,7 +6854,8 @@ function getNearbyTrigger() {
             h: t.area.h * TILE_SIZE
         };
 
-        if (isColliding(targetRect, tr) || isColliding(pRect, tr)) {
+        if (isDedicatedGhostTrigger(t) ? isPlayerNearTrigger(t) :
+            isColliding(targetRect, tr) || isColliding(pRect, tr)) {
             return t;
         }
     }
@@ -6851,13 +7041,20 @@ function updateInteractionHint() {
     }
 
     var t = getNearbyTrigger();
+    if (window.townStillness?.skipButton(t) || window.townStillness?.atSign()) t = null;
+    hintEl.inert = !t;
+    hintEl.tabIndex = t ? 0 : -1;
 
     if (t) {
-        var label = t.label || "";
+        var label = t.id === "shinpo_board_trigger" ? "掲示板" : t.label || "";
         var actionLabel = t.actionLabel || "調べる";
         var labelEl = document.getElementById("interaction-label");
         var actionEl = document.getElementById("interaction-action");
 
+        if (window.TownLanguage) {
+            label = window.TownLanguage.text(label);
+            actionLabel = window.TownLanguage.text(actionLabel);
+        }
         if (labelEl) labelEl.innerText = label;
         if (actionEl) actionEl.innerText = actionLabel;
 
@@ -6865,7 +7062,7 @@ function updateInteractionHint() {
         hintEl.setAttribute("aria-hidden", "false");
         hintEl.setAttribute(
             "aria-label",
-            label ? label + "を" + actionLabel : actionLabel
+            !label ? actionLabel : document.documentElement?.lang === "en" ? actionLabel + ": " + label : label + "を" + actionLabel
         );
 
         refreshInteractionHintTextLayout(hintEl);
@@ -6902,6 +7099,7 @@ function updateCurrentArea() {
     }
 }
 
+var areaRevealTimer;
 function showAreaTitle(zone) {
     if (isEditMode) return;
 
@@ -6916,10 +7114,12 @@ function showAreaTitle(zone) {
     mainEl.textContent = titleLines.join("\n");
     subEl.textContent = zone.subtitle || "";
     titleEl.classList.toggle("multi-line", titleLines.length > 1);
+    window.townPixel?.setDistrict(currentScene,true);
 
     titleEl.classList.remove("visible");
-    setTimeout(function() {
-        titleEl.classList.add("visible");
+    clearTimeout(areaRevealTimer);
+    areaRevealTimer=setTimeout(function() {
+        if(isTownScene(currentScene))titleEl.classList.add("visible");
     }, 50);
 
     if (areaTitleTimer) clearTimeout(areaTitleTimer);
@@ -6937,7 +7137,8 @@ function updateUI() {
     var sceneName = currentScene;
     if (isTownScene(currentScene)) sceneName = getTownSceneTitle(currentScene);
     else if (DESTINATIONS[currentScene]) sceneName = DESTINATIONS[currentScene].title;
-    document.getElementById('scene-name').innerText = sceneName;
+    if (window.townPixel) window.townPixel.setDistrict(currentScene);
+    else document.getElementById('scene-name').innerText = sceneName;
     if (debugMode) document.getElementById('coord-display').innerText = "現在座標: (" + tileX + ", " + tileY + ")";
 }
 
@@ -6953,15 +7154,21 @@ function showMessage(text) {
     var msgWin = document.getElementById('message-window');
     var backdrop = document.getElementById('message-backdrop');
 
-    msgWin.innerHTML = msg;
-    msgWin.style.display = 'block';
-    msgWin.scrollTop = 0;
+    const speech=document.getElementById('speech');
+    if(isMessageOpen)window.townPixel?.dissolve(speech,true,195);
+    speech.innerHTML=msg;
+    window.TownLanguage?.render(speech);
+    msgWin.inert=false;
+    msgWin.style.display='block';
+    speech.scrollTop=0;
+    msgWin.scrollTop=0;
 
     if (backdrop) {
         backdrop.style.display = 'block';
     }
 
     isMessageOpen = true;
+    window.townPixel?.fitSpeech();
     clearDpadInput();
     updateControlVisibility();
 }
@@ -6972,6 +7179,7 @@ function closeMessage() {
     var msgWin = document.getElementById('message-window');
     var backdrop = document.getElementById('message-backdrop');
 
+    msgWin.inert=true;
     msgWin.style.display = 'none';
 
     if (backdrop) {
@@ -7040,12 +7248,14 @@ function prepareSceneUiForChange() {
     var areaTitle = document.getElementById('area-title');
     var interactionHint = document.getElementById('interaction-hint');
 
+    clearTimeout(areaRevealTimer);
     if (areaTitle) areaTitle.classList.remove('visible');
     if (interactionHint) interactionHint.classList.remove('visible');
 
     var btnAction = document.getElementById('btn-action');
     if (btnAction) {
         btnAction.innerText = "調べる";
+        window.TownLanguage?.render(btnAction);
     }
 
     return sceneContainer;
@@ -7147,9 +7357,13 @@ window.renderDestination = function() {
     }
 
     var sceneContainer = document.getElementById('scene-container');
-    sceneContainer.classList.toggle('newspaper-rack', destinationViewMode === "note_rack");
-    sceneContainer.innerHTML = html;
-    sceneContainer.style.display = 'block';
+    if (window.townPixel) window.townPixel.menuEnter(sceneContainer,html,destinationViewMode === "note_rack",currentDestinationId);
+    else {
+        sceneContainer.classList.toggle('newspaper-rack', destinationViewMode === 'note_rack');
+        sceneContainer.innerHTML = html;
+        sceneContainer.style.display = 'block';
+    }
+    window.TownLanguage?.render(sceneContainer);
 
     if (
         destinationViewMode === "work_guide" &&
@@ -7211,6 +7425,13 @@ function getDestinationMenuItems(dest) {
     }
 
     return result;
+}
+
+// The menu and its reading pane use the same frame at these two stops.
+function townReaderClass(dest) {
+    if (dest.id === 'town_update_history') return ' town-reader town-records';
+    if (dest.id === 'town_feedback_box') return ' town-reader town-post';
+    return '';
 }
 
 window.renderDestinationMenu = function(dest) {
@@ -7305,7 +7526,7 @@ window.renderDestinationMenu = function(dest) {
         document.head.appendChild(style);
     }
 
-    var html = '<div class="rpg-window">';
+    var html = '<div class="rpg-window' + townReaderClass(dest) + '">';
 
     html += '<div class="rpg-window-header">';
     html += '<div class="rpg-title">' + dest.title + '</div>';
@@ -7336,14 +7557,6 @@ window.renderDestinationMenu = function(dest) {
     for (var i = 0; i < menuItems.length; i++) {
         var item = menuItems[i];
         if (!item) continue;
-
-        // 「これから増えるゲーム」は表示しない。
-        if (
-            item.label === "これから増えるゲーム" ||
-            item.label === "これから増える作品"
-        ) {
-            continue;
-        }
 
         if (item.kind === "back") {
             html +=
@@ -7421,12 +7634,15 @@ window.renderDestinationMenu = function(dest) {
 
 
 window.renderDestinationMessage = function(dest, title, text) {
-    var html = '<div class="rpg-window">';
+    var reader = townReaderClass(dest);
+    var html = '<div class="rpg-window' + reader + '">';
+    if (reader) html += '<div class="town-reader-text" tabindex="0">';
     html += '<div class="rpg-window-header">';
     html += '<div class="rpg-title">' + title + '</div>';
     html += '</div>';
 
     html += '<p class="rpg-description">' + formatText(text) + '</p>';
+    if (reader) html += '</div>';
 
     html += '<div class="rpg-menu-list" style="margin-top: 20px;">';
     html += '<button class="rpg-menu-item" onclick="returnDestinationMenu()">選択肢へ戻る</button>';
@@ -7452,9 +7668,12 @@ window.returnDestinationMenu = function() {
 
 function closeDestinationScene() {
     var sceneContainer = document.getElementById('scene-container');
-    sceneContainer.classList.remove('newspaper-rack');
-    sceneContainer.style.display = 'none';
-    sceneContainer.innerHTML = '';
+    if (window.townPixel) window.townPixel.menuExit(sceneContainer);
+    else {
+        sceneContainer.classList.remove('newspaper-rack');
+        sceneContainer.style.display = 'none';
+        sceneContainer.innerHTML = '';
+    }
     rpgMenuCursorIndex = 0;
     updateInteractionHint();
     updateCurrentArea();
@@ -7733,11 +7952,13 @@ window.openNoteArticleFromRack = function(articleId) {
     var article = getNoteArticleById(articleId);
     if (!article || !article.url) return;
 
-    recordShinpoArticleOpen(article);
-
     // 保存版だけは町の紙面を開く。それ以外は従来どおりnoteへ進む。
     var target = article.archivePage ? new URL(article.archivePage, window.location.href).href : article.url;
-    window.open(target, "_blank");
+    const opened = window.open(target, "_blank");
+    if (opened) {
+        recordShinpoArticleOpen(article);
+        window.townStillness?.returnFromWork('newspaper');
+    }
 };
 
 function renderNoteRackCard(slot) {
@@ -7842,6 +8063,7 @@ window.openNoteReader = function(article) {
 
     window.YUMANIWA_TOWN_INTERACTION.cancel();
 
+    displayedWork = null;
     currentWorkId = null;
     currentFrameSourceUrl = article.url || "";
     workPlayerReturnDestinationId = currentDestinationId;
@@ -7860,6 +8082,7 @@ window.openNoteReader = function(article) {
 
     if (returnLabel) {
         returnLabel.innerText = "湯間庭新報";
+        document.getElementById("btn-close-work")?.setAttribute("aria-label", "湯間庭新報へ戻る");
     }
 
     if (sourceButton) {
@@ -7868,6 +8091,7 @@ window.openNoteReader = function(article) {
     }
 
     setWorkPlayerLoading(true, "今日の紙面を開いています…");
+    window.TownLanguage?.render(playerLayer);
     frame.src = embedUrl;
 
     playerLayer.classList.add("visible");
@@ -7890,6 +8114,7 @@ function setWorkPlayerLoading(isLoading, label) {
 
     if (loadingLabel && label) {
         loadingLabel.innerText = label;
+        window.TownLanguage?.render(loadingLabel);
     }
 
     loading.classList.toggle("visible", !!isLoading);
@@ -7924,8 +8149,10 @@ function setupWorkPlayerEvents() {
     }
 
     if (frame) {
+        frame.addEventListener("error", function() { displayedWork = null; });
         frame.addEventListener("load", function() {
             if (!isWorkPlayerOpen) return;
+            rememberWorkFrame(frame);
 
             // about:blank ではなく、指定した作品が読み込まれた時だけローディングを閉じる。
             if (frame.src && frame.src !== "about:blank") {
@@ -7949,6 +8176,7 @@ function setupWorkPlayerEvents() {
 }
 
 window.openWorkPlayer = function(work) {
+    window.townStillness?.reset();
     var source = getWorkPlayerSource(work);
 
     if (!work || !source) {
@@ -7979,6 +8207,7 @@ window.openWorkPlayer = function(work) {
         lastClosedWorkId = null;
     }
 
+    displayedWork = null;
     currentWorkId = work.id || null;
     currentFrameSourceUrl = "";
 
@@ -8021,6 +8250,7 @@ window.openWorkPlayer = function(work) {
     }
 
     setWorkPlayerLoading(true, getWorkOpeningLabel(work));
+    window.TownLanguage?.render(playerLayer);
     frame.src = source;
 
     playerLayer.classList.add("visible");
@@ -8034,9 +8264,26 @@ window.openWorkPlayer = function(work) {
 
 
 window.closeWorkPlayer = function() {
+    if(!isWorkPlayerOpen)return;
+    if (!window.townPixel) return finishWorkClose();
+    const layer=document.getElementById('work-player');
+    if(layer.inert)return;
+    layer.inert=true;
+    resumeTownLoop();
+    window.townPixel.dissolve(layer,false,215,()=>{layer.inert=false;finishWorkClose()});
+};
+function finishWorkClose(){
     if (!isWorkPlayerOpen) return;
 
     var closedWorkId = currentWorkId;
+    if (closedWorkId && displayedWork === closedWorkId) {
+        window.townStillness?.returnFromWork(closedWorkId);
+    }
+    displayedWork = null;
+    if (closedWorkId && currentScene==='leisure_center_map') {
+        const exhibit=triggers.find(t=>t.workId===closedWorkId);
+        if (usesPixelMap()) window.townPixel.wake(exhibit?.id);
+    }
 
     var playerLayer = document.getElementById("work-player");
     var frame = document.getElementById("work-player-frame");
@@ -8081,6 +8328,7 @@ window.closeWorkPlayer = function() {
     }
 
     isWorkPlayerOpen = false;
+    resumeTownLoop();
     currentWorkId = null;
     currentFrameSourceUrl = "";
 
@@ -8238,14 +8486,34 @@ window.handleDestinationItem = function(destId, index) {
 // ==========================================
 // 8. 描画処理 (Canvas)
 // ==========================================
+var townOverlayDirty = true;
 function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Measure the input frame after switching map modes, including when
+    // returning from the editor on a phone with the browser bars visible.
+    const edge = document.getElementById('outskirts');
+    if (edge && edge.hidden === pixelDistrictReady(activeTownSceneDef?.id)) {
+        edge.hidden = !edge.hidden;
+        resizeCanvas();
+    }
+    // In pixel districts the map is on its own surface. Only clear this
+    // transparent input canvas after editor or legacy rendering.
+    if (townOverlayDirty) ctx.clearRect(0, 0, canvas.width, canvas.height);
     var cam = getCamera();
+    if (usesPixelMap() && window.townPixel.paintTown(cam)) {
+        townOverlayDirty = false;
+        return;
+    }
+    townOverlayDirty = true;
 
     ctx.save();
-    ctx.scale(cam.zoom, cam.zoom);
+    // The backing canvas may be taller than the phone's input frame.
+    // Keep editor overlays aligned with the projected map.
+    ctx.scale(cam.zoom, cam.pixelSnap.frame ? canvas.height / cam.viewH : cam.zoom);
     ctx.translate(-cam.cameraX, -cam.cameraY);
 
+    // Staging tools keep their live placement and draft layers.
+    // Never leave the last pixel district in the margins of a legacy scene.
+    if (edge && !edge.hidden) edge.hidden = true;
     drawTownSceneBackground(cam);
 
     // The marker and every footY-sorted actor must stay above light on the ground.

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sukimastock.github.io/yumaniwa-town/sitemap.xml
+Sitemap: https://yumaniwa.town/sitemap.xml

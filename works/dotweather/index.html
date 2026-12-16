@@ -14,7 +14,7 @@
   <script>
     (function () {
       var isStaging = /\/yumaniwa-town-staging(?:\/|$)/.test(window.location.pathname);
-      if (isStaging) return;
+      if (isStaging || location.origin !== "https://yumaniwa.town") return;
 
       var script = document.createElement("script");
       script.async = true;

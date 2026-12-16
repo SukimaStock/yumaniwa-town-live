@@ -150,10 +150,10 @@ var NOTE_ARTICLES = [
 
     {
         id: "note-20260717-153a44e0",
-        archivePage: "./shinpo/town-beginning/",
-        archiveThumbnail: "./assets/shinpo/town-beginning/cover.png",
         title: "作品を並べるより、住める場所を作りたかった",
         url: "https://note.com/hamamah/n/nad06ba5e60a2",
+        archivePage: "./shinpo/town-beginning/",
+        archiveThumbnail: "./assets/shinpo/town-beginning/cover.png",
         publishedAt: "2026-07-17",
         featured: false
     },
@@ -402,10 +402,10 @@ var NOTE_ARTICLES = [
     },
     {
         id: "95d48e6613ce4037907364809ee3359f",
-        archivePage: "./shinpo/board-game-making/",
-        archiveThumbnail: "./assets/shinpo/backnumber/board-game-cover.png",
         title: "「ボードゲームの作り方」が分からなかったので、アプリで再現してみた",
         url: "https://note.com/hamamah/n/n0ca130319cac",
+        archivePage: "./shinpo/board-game-making/",
+        archiveThumbnail: "./assets/shinpo/backnumber/board-game-cover.png",
         publish_date: "2026-05-22",
         showInShinpo: true,
         tags: ["game", "making", "app"]
@@ -428,10 +428,10 @@ var NOTE_ARTICLES = [
     },
     {
         id: "31beb527cad14b72a2afdc57f4b986b4",
-        archivePage: "./shinpo/game-app-in-between/",
-        archiveThumbnail: "./assets/shinpo/backnumber/game-app-cover.png",
         title: "ゲーム未満、アプリ未満の心地よさ",
         url: "https://note.com/hamamah/n/n16f7a42c0b6a",
+        archivePage: "./shinpo/game-app-in-between/",
+        archiveThumbnail: "./assets/shinpo/backnumber/game-app-cover.png",
         publish_date: "2026-06-12",
         showInShinpo: true,
         tags: ["game", "app", "making", "rakugaki"]
@@ -485,7 +485,9 @@ function getVisibleNoteArticles() {
     }
 
     function showIfReady() {
-        if (hasSeen()) return false;
+        if (hasSeen() || !window.YUMANIWA_ARRIVAL_READY) return false;
+        // A queued destination belongs to the visitor, even before the first step.
+        if (window.player?.isMoving || window.YUMANIWA_TOWN_INTERACTION?.getRequest?.()) return false;
         if (typeof currentScene === "undefined" || currentScene !== "station_plaza") return false;
         if (typeof isWorkPlayerOpen !== "undefined" && isWorkPlayerOpen) return false;
         if (typeof isMessageOpen !== "undefined" && isMessageOpen) return false;
@@ -509,7 +511,7 @@ function getVisibleNoteArticles() {
         window.changeScene = function(sceneId, spawnKey) {
             var result = baseChangeScene.apply(this, arguments);
             if (sceneId === "station_plaza") {
-                window.setTimeout(showIfReady, 120);
+                window.setTimeout(showIfReady, 0);
             }
             return result;
         };
@@ -517,6 +519,9 @@ function getVisibleNoteArticles() {
 
     window.addEventListener("load", function() {
         installSceneHook();
-        window.setTimeout(showIfReady, 900);
+        // Let the initial URL route finish in the current load task.
+        function onArrival() { window.setTimeout(showIfReady, 0); }
+        if (window.YUMANIWA_ARRIVAL_READY) onArrival();
+        else window.addEventListener('yumaniwa:arrival-ready', onArrival, { once: true });
     });
 })();

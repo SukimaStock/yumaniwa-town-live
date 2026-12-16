@@ -31,7 +31,7 @@ test('production and staging stay within their own town; shares use canonical in
  for(const repo of ['yumaniwa-town','yumaniwa-town-staging']){
   const base='https://sukimastock.github.io/'+repo+'/', c=routeFunctions(base);
   for(const id of places)assert.equal(c.townUrl({place:id}),base+'?place='+id);
-  for(const id of cards){assert.equal(c.workUrl(id),base+'w/'+id+'/');assert.equal(c.workUrl(id,true),'https://sukimastock.github.io/yumaniwa-town/w/'+id+'/');}
+  for(const id of cards){assert.equal(c.workUrl(id),base+'w/'+id+'/');assert.equal(c.workUrl(id,true),'https://yumaniwa.town/w/'+id+'/');}
  }
 });
 test('accepted v36 art and furniture are unchanged exactly',()=>{
@@ -52,7 +52,7 @@ test('production preserves the exit and disables author editing even with dev=1'
 test('the old desk list is replaced; production is indexable and poster has no links',()=>{
  assert.match(html,/<meta name="robots" content="index,follow">/);
  assert.match(html,/<title>湯間庭町 観光協会｜町の案内・町内案内図<\/title>/);
- assert.match(html,/<link rel="canonical" href="https:\/\/sukimastock.github.io\/yumaniwa-town\/works\/yumaniwa-tourist-desk\/">/);
+ assert.match(html,/<link rel="canonical" href="https:\/\/yumaniwa\.town\/works\/yumaniwa-tourist-desk\/">/);
  assert.doesNotMatch(html,/<ul class="notices">|<div class="desk-guide-strip">/);
  assert.match(html,/<script defer src="analytics\.js\?v=0\.36"><\/script>/);
  assert.doesNotMatch(html.match(/<section id="poster-stage"[\s\S]*?<\/section>/)[0],/<a\b/);

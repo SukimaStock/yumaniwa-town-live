@@ -20,7 +20,7 @@
     if (window.__YUMANIWA_ANALYTICS_READY__) return;
     window.__YUMANIWA_ANALYTICS_READY__ = true;
 
-    var IS_STAGING = /\/yumaniwa-town-staging(?:\/|$)/.test(window.location.pathname || "");
+    var IS_STAGING = window.location.origin !== "https://yumaniwa.town" || /\/yumaniwa-town-staging(?:\/|$)/.test(window.location.pathname || "");
     var PLAUSIBLE_SCRIPT = "https://plausible.io/js/pa-sYe-y0PqpZapFe6FJVlK2.js";
     var workOpenSource = "";
     var previousWorkId = "";

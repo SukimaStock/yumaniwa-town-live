@@ -8,8 +8,7 @@
     if (window.__ODEN_TEST__ || window.__ODEN_TEST_MANUAL__) return;
 
     const gamePage = /\/works\/oden(?:\/|$)/.test(location.pathname);
-    const production = location.origin === "https://sukimastock.github.io" &&
-        location.pathname.startsWith("/yumaniwa-town/");
+    const production = location.origin === "https://yumaniwa.town" && /^\/(?:en\/)?(?:works|w)\/oden\/(?:index\.html)?$/.test(location.pathname);
     let started = false;
 
     if (gamePage) {
@@ -51,19 +50,19 @@
   <meta name="theme-color" content="#0a0a0a">
   <meta name="description" content="Drop oden ingredients into the pot. Fill a row and let the broth soak in before serving it up.">
   <meta name="robots" content="index,follow,max-image-preview:large">
-  <link rel="canonical" href="https://sukimastock.github.io/yumaniwa-town/en/w/oden/">
-  <link rel="alternate" hreflang="ja" href="https://sukimastock.github.io/yumaniwa-town/w/oden/">
-  <link rel="alternate" hreflang="en" href="https://sukimastock.github.io/yumaniwa-town/en/w/oden/">
-  <link rel="alternate" hreflang="x-default" href="https://sukimastock.github.io/yumaniwa-town/w/oden/">
+  <link rel="canonical" href="https://yumaniwa.town/en/w/oden/">
+  <link rel="alternate" hreflang="ja" href="https://yumaniwa.town/w/oden/">
+  <link rel="alternate" hreflang="en" href="https://yumaniwa.town/en/w/oden/">
+  <link rel="alternate" hreflang="x-default" href="https://yumaniwa.town/w/oden/">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ja_JP">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Yumaniwa Town">
   <meta property="og:title" content="ODEN | A Falling-Block Oden Puzzle | Yumaniwa Town">
   <meta property="og:description" content="Drop oden ingredients into the pot. Fill a row and let the broth soak in before serving it up.">
-  <meta property="og:url" content="https://sukimastock.github.io/yumaniwa-town/en/w/oden/">
-  <meta property="og:image" content="https://sukimastock.github.io/yumaniwa-town/assets/works/oden/ogp.jpg?v=20261127-logo">
-  <meta property="og:image:secure_url" content="https://sukimastock.github.io/yumaniwa-town/assets/works/oden/ogp.jpg?v=20261127-logo">
+  <meta property="og:url" content="https://yumaniwa.town/en/w/oden/">
+  <meta property="og:image" content="https://yumaniwa.town/assets/works/oden/ogp.jpg?v=20261127-logo">
+  <meta property="og:image:secure_url" content="https://yumaniwa.town/assets/works/oden/ogp.jpg?v=20261127-logo">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -71,7 +70,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ODEN | A Falling-Block Oden Puzzle | Yumaniwa Town">
   <meta name="twitter:description" content="Drop oden ingredients into the pot. Fill a row and let the broth soak in before serving it up.">
-  <meta name="twitter:image" content="https://sukimastock.github.io/yumaniwa-town/assets/works/oden/ogp.jpg?v=20261127-logo">
+  <meta name="twitter:image" content="https://yumaniwa.town/assets/works/oden/ogp.jpg?v=20261127-logo">
   <meta name="twitter:image:alt" content="The ODEN logo beside the game board with ingredients in a pot of broth">
   <title>ODEN | A Falling-Block Oden Puzzle | Yumaniwa Town</title>
   <script type="application/ld+json">
@@ -79,8 +78,8 @@
   "@context": "https://schema.org",
   "@type": "VideoGame",
   "name": "ODEN | A Falling-Block Oden Puzzle",
-  "url": "https://sukimastock.github.io/yumaniwa-town/en/w/oden/",
-  "image": "https://sukimastock.github.io/yumaniwa-town/assets/works/oden/ogp.jpg?v=20261127-logo",
+  "url": "https://yumaniwa.town/en/w/oden/",
+  "image": "https://yumaniwa.town/assets/works/oden/ogp.jpg?v=20261127-logo",
   "description": "Drop oden ingredients into the pot. Fill a row and let the broth soak in before serving it up.",
   "inLanguage": "en",
   "genre": [
@@ -96,7 +95,7 @@
   "isPartOf": {
     "@type": "WebSite",
     "name": "Yumaniwa Town",
-    "url": "https://sukimastock.github.io/yumaniwa-town/"
+    "url": "https://yumaniwa.town/"
   },
   "gamePlatform": "Web Browser"
 }

@@ -65,5 +65,5 @@ test('repeated setup keeps the captured renderer and installed wrapper unchanged
 
 test('Cola entry cache key changes with the repaired sketch', () => {
     const entry = fs.readFileSync(path.join(__dirname, '..', 'works/midnight-cola/index.html'), 'utf8');
-    assert.match(entry, /sketch\.js\?v=20261001-adjustment-renderer/);
+    assert.match(entry, /sketch\.js\?v=20261212-bottlings/);
 });

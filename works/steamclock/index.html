@@ -27,7 +27,7 @@
 
       const isProduction =
         location.protocol === "https:" &&
-        location.hostname === "sukimastock.github.io";
+        location.origin === "https://yumaniwa.town";
 
       if (!isProduction) return;
 

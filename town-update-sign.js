@@ -47,7 +47,7 @@
         for (var i = start; i < end; i++) {
             var entry = source[i] || {};
             items.push({
-                label: formatDate(entry.date) + ' ' + (entry.title || '更新'),
+                label: '<time>' + formatDate(entry.date) + '</time>' + (entry.title || '更新'),
                 kind: 'message',
                 text: entry.body || '記録だけが残っています。'
             });
@@ -109,6 +109,8 @@
         button.type = 'button';
         button.className = 'rpg-menu-item town-update-nav-arrow';
         button.textContent = direction === 'prev' ? '◀' : '▶';
+        button.setAttribute('aria-label', direction === 'prev' ? '前のページ' : '次のページ');
+        window.TownLanguage?.render(button);
         button.addEventListener('click', function () {
             applyUpdatePage(targetPage, true);
         });
@@ -161,7 +163,13 @@
             nextSpacer.className = 'town-update-nav-spacer';
             row.appendChild(nextSpacer);
         }
+        // Scroll only the records. Paging and returning stay outside this area.
+        var entries = document.createElement('div');
+        entries.className = 'town-update-entries';
+        while (list.firstElementChild !== navPlaceholder) entries.appendChild(list.firstElementChild);
+        list.insertBefore(entries, navPlaceholder);
         navPlaceholder.replaceWith(row);
+        entries.scrollTop = listScrollTop;
     }
 
     if (window.DESTINATIONS) {
@@ -194,13 +202,14 @@
             var isUpdateSign = window.currentDestinationId === DESTINATION_ID;
             if (scene && isUpdateSign && window.destinationViewMode === 'message' &&
                 scene.classList.contains('town-update-history')) {
-                listScrollTop = scene.scrollTop;
+                var entries = scene.querySelector('.town-update-entries');
+                if (entries) listScrollTop = entries.scrollTop;
             }
 
             var result = originalRenderDestination.apply(this, arguments);
             decorateUpdateHistoryMenu();
             if (scene && isUpdateSign) {
-                scene.scrollTop = window.destinationViewMode === 'menu' ? listScrollTop : 0;
+                scene.scrollTop = 0;
             }
             return result;
         };

@@ -10,6 +10,7 @@ const plaza = 'station_plaza';
 const outside = [plaza, 'tomogushi_alley_map', 'onsen_slope_map', 'recreation_road_map', 'yumado_street_map'];
 const periods = ['morning', 'noon', 'evening', 'night'];
 const nightExposure = {ground:0.42, alleyGround:0.62, object:0.90, player:0.95, mapped:0.78};
+const morningPlayer = 0.99;
 const eveningExposure = {object:0.90, player:0.98};
 
 function load(env, file) {
@@ -286,6 +287,30 @@ test('oden cart reflects lantern light onto the cloth and pan only at night', ()
   assert.deepEqual(source.data, original);
 });
 
+test('07:17 keeps the face near daylight, while the morning ground keeps its own exposure', () => {
+  const env = runtime(), api = env.YUMANIWA_TOWN_LIGHTING;
+  const src = sprite('traveller.png', 4, 1);
+  src.data.set([245,215,162,255, 54,76,98,255, 24,25,36,255, 0,0,0,0]);
+  const daylight = src.data.slice();
+  const morning = env.SukimaStockLighting.PERIODS.morning;
+  const lit = env.SukimaStockLighting.render(src, {}, {...morning, ambient:morningPlayer}).data;
+  const ground = env.SukimaStockLighting.render(src, {}, morning).data;
+  api.setPeriod(api.periodForLocalTime(7,17));
+  assert.equal(api.period, 'morning');
+  for (const scene of outside) {
+    const actor = api.image(scene, src, '@player');
+    assert.deepEqual(actor.data, lit);
+    assert.ok(Math.abs(luma(readRGB(actor,0,0)) - luma(readRGB(src,0,0))) < 3);
+    assert.equal(actor, api.image(scene, src, '@player'));
+    assert.deepEqual(api.image(scene, src).data, ground);
+    assert.deepEqual(api.image(scene, src, 'bench_wood_01').data, ground);
+  }
+  assert.equal(api.image('leisure_center_map',src,'@player'), src);
+  api.setPeriod(api.periodForLocalTime(8,0));
+  assert.equal(api.image(plaza,src,'@player'), src);
+  assert.deepEqual(src.data, daylight);
+});
+
 test('evening preserves the ground and brightens objects and player across outdoor scenes', () => {
   const env = runtime('?lighting=evening'), api = env.YUMANIWA_TOWN_LIGHTING;
   const renderer = env.SukimaStockLighting;
@@ -345,7 +370,7 @@ test('only the pre-shaded alley JPEG receives the alternate night exposure in ei
     const alleyAssets = [
       [alley, sprite(file), '', nightExposure.alleyGround],
       [alley, sprite('./' + file + '?rev=new#source'), '', nightExposure.alleyGround],
-      [plaza, sprite('https://example.test/yumaniwa-town/' + file + '?rev=absolute'), '', nightExposure.alleyGround]
+      [plaza, sprite('https://example.test/staging/' + file + '?rev=absolute'), '', nightExposure.alleyGround]
     ];
     const normalAssets = [
       [alley, sprite('assets/stand-1.png'), '', nightExposure.ground],
@@ -411,7 +436,9 @@ test('every pose uses the player exposure at the same snapped placement without 
 });
 
 test('recognizable night palette for the back of the player, a bench and a sign', () => {
-  const api = runtime('?lighting=night').YUMANIWA_TOWN_LIGHTING;
+  const env = runtime('?lighting=night');
+  const api = env.YUMANIWA_TOWN_LIGHTING;
+  const runtimeRenderer = env.SukimaStockLighting;
   // Back-facing stand-3.png and walk-3.png at (250,320) and (250,200).
   // The bench samples are slat (55,84) and brace (74,80) in the 3x delivery;
   // standing_sign_01 uses the paper (16,16) and dark frame (6,16).
@@ -438,7 +465,10 @@ test('recognizable night palette for the back of the player, a bench and a sign'
     }
     for (const daytime of ['morning', 'noon', 'off']) {
       api.setPeriod(daytime);
-      assert.deepEqual(api.image(plaza, source, id).data, api.image(plaza, source).data, id + ' ' + daytime);
+      const expected = id === '@player' && daytime === 'morning'
+        ? runtimeRenderer.render(source, {}, {...runtimeRenderer.PERIODS.morning, ambient:morningPlayer}).data
+        : api.image(plaza, source).data;
+      assert.deepEqual(api.image(plaza, source, id).data, expected, id + ' ' + daytime);
     }
     api.setPeriod('night');
   }
@@ -633,7 +663,8 @@ test('town draw paints all four lamp footprints before markers and footY-sorted 
       traces.push({name:source.name, rect});
     }
   };
-  env.getCamera = () => ({zoom:1, cameraX:0, cameraY:0, mapPixelW:384, mapPixelH:384});
+  env.document.getElementById = () => null;
+  env.getCamera = () => ({pixelSnap:{frame:false},zoom:1, cameraX:0, cameraY:0, mapPixelW:384, mapPixelH:384});
   env.preloadTownSceneBackgroundAsset = () => ({loaded:true, image:{name:'ground'}});
   const props = Array.from(scene.props).filter(p => p.enabled !== false);
   for (const prop of props) {
@@ -641,6 +672,10 @@ test('town draw paints all four lamp footprints before markers and footY-sorted 
     entry.loaded = true;
     entry.image.name = prop.objectId;
   }
+  const draft = {name:'draft'};
+  env.YUMANIWA_CREATION_DRAFT = {
+    renderItems: () => [{image:draft, prop:{x:5, y:6, w:2, h:2, footY:8}}]
+  };
   env.playerSprites.stand.down = {...sprite('actor.png'), name:'player'};
   env.player.y = 8 * 16;
   env.tapMarkerPos = {x:3, y:4};
@@ -671,7 +706,7 @@ test('town draw paints all four lamp footprints before markers and footY-sorted 
     assert.ok(sprites.some(sprite => sprite.name === name && sprite.rect.join(',') === item.rect.join(',')));
   }
   const expected = props.map(p => ({y:p.footY, name:'lit ' + p.objectId}));
-  expected.push({y:9, name:'lit player'});
+  expected.push({y:8, name:'draft'}, {y:9, name:'lit player'});
   expected.sort((a, b) => a.y - b.y);
   assert.deepEqual(sprites.map(item => item.name), expected.map(item => item.name));
   traces.length = 0;
@@ -843,7 +878,8 @@ test('leisure center draws only loaded exhibit contacts before the original foot
   env.currentScene = leisure;
   env.activeTownSceneDef = scene;
   env.canvas = {width:390, height:780};
-  env.getCamera = () => ({zoom:1, cameraX:0, cameraY:0, mapPixelW:384, mapPixelH:384});
+  env.document.getElementById = () => null;
+  env.getCamera = () => ({pixelSnap:{frame:false},zoom:1, cameraX:0, cameraY:0, mapPixelW:384, mapPixelH:384});
   env.player.y = 11 * 16;
   env.playerSprites.stand.down = {...sprite('player.png'), name:'player'};
   env.preloadTownSceneBackgroundAsset = () => ({loaded:true, image:{name:'ground'}});

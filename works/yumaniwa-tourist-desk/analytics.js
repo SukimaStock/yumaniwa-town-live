@@ -1,7 +1,7 @@
 // Same site tracker as town-analytics.js; independent page, no town-runtime hooks.
 (function(){
  'use strict';
- if(location.hostname!=='sukimastock.github.io'||!/^\/yumaniwa-town\/works\/yumaniwa-tourist-desk\/(?:index\.html)?$/.test(location.pathname))return;
+ if(location.origin!=='https://yumaniwa.town'||!/^\/works\/yumaniwa-tourist-desk\/(?:index\.html)?$/.test(location.pathname))return;
  if(window.__TOURIST_DESK_ANALYTICS__)return;
  window.__TOURIST_DESK_ANALYTICS__=true;
  window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments);};
@@ -17,9 +17,9 @@
   try{
    const url=new URL(a.href,location.href);
    if(url.origin!==location.origin)return;
-   const introduction=url.pathname.match(/^\/yumaniwa-town\/w\/([a-z0-9-]+)\/$/);
+   const introduction=url.pathname.match(/^\/w\/([a-z0-9-]+)\/$/);
    if(introduction&&!url.search&&["yakitori-wars","oden","midnight-cola","coffee-factory","junkissa-dive","rojiura-masala","dotweather","steamclock","diorama-calendar","pumpoko","orbit"].includes(introduction[1])){window.trackTouristDeskToTown();return;}
-   if(url.pathname!=='/yumaniwa-town/')return;
+   if(url.pathname!=='/')return;
    if(!url.search||(url.searchParams.get('place')&&["station_plaza","tomogushi_alley_map","leisure_center_map","yumado_street_map","onsen_slope_map","recreation_road_map"].includes(url.searchParams.get('place')))||(url.searchParams.get('work')&&['pumpoko','orbit'].includes(url.searchParams.get('work'))))window.trackTouristDeskToTown();
   }catch{}
  });
