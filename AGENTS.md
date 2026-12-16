@@ -2,7 +2,7 @@
 
 **新本番は SukimaStock/yumaniwa-town-live（https://yumaniwa.town/）。旧版 SukimaStock/yumaniwa-town は保存専用。通常のリリースで変更・転送しない。**
 
-制作元は yumaniwa-town-staging。公開を承認した差分だけをこのリポジトリで検証し、PRを通す。旧版の保存データは移行・同期しない。新旧の配信先・計測先・復元先は分ける。
+制作元は yumaniwa-town-staging。公開を承認した差分だけをこのリポジトリで検証し、PRを通す。旧版の保存データは移行・同期しない。新旧の配信先と復元先を分け、Plausible では共通のサイト内で新旧を別々に集計する。
 
 **ここは本番（公開・保守・復旧）です。町を育てる作業は [Stagingの制作ルール](https://github.com/SukimaStock/yumaniwa-town-staging/blob/main/AGENTS.md) から始めます。**
 
