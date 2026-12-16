@@ -4,8 +4,7 @@
     if (window.__ODEN_TEST__ || window.__ODEN_TEST_MANUAL__) return;
 
     const gamePage = /\/works\/oden(?:\/|$)/.test(location.pathname);
-    const production = location.origin === "https://sukimastock.github.io" &&
-        location.pathname.startsWith("/yumaniwa-town/");
+    const production = location.origin === "https://yumaniwa.town" && /^\/(?:en\/)?(?:works|w)\/oden\/(?:index\.html)?$/.test(location.pathname);
     let started = false;
 
     if (gamePage) {

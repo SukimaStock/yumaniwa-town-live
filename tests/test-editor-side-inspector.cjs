@@ -45,7 +45,7 @@ test('wide override affects only Editor and preserves inherited sizing/scroll',(
     assert.equal(base('.editor-content')['min-height'],'0');
     assert.equal(base('.editor-header')['flex-shrink'],'0');
     // No later base absolute declaration may undo the wide override.
-    assert.equal(parsed.at(-1),wide[0]);
+    assert.equal(parsed.filter(r=>r.selector.includes('#editor-panel')&&decl([r]).position).at(-1),wide[0]);
 });
 
 test('available-size boundary excludes narrow/short viewports and fits maximum workspace',()=>{

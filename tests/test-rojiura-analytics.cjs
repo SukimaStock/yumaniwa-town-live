@@ -13,8 +13,8 @@ const currentBuild = read('sketch.js').match(/const ROJIURA_BUILD = "([^"]+)";/)
 function analytics(options = {}) {
     const requests = [];
     const root = {
-        location: { hostname: 'sukimastock.github.io', pathname: '/yumaniwa-town/works/rojiura-masala/',
-            search: '', hash: '', href: 'https://sukimastock.github.io/yumaniwa-town/works/rojiura-masala/', ...options.location },
+        location: { origin: 'https://yumaniwa.town', hostname: 'yumaniwa.town', pathname: '/works/rojiura-masala/',
+            search: '', hash: '', href: 'https://yumaniwa.town/works/rojiura-masala/', ...options.location },
         localStorage: { getItem: () => options.persistentDebug ? '1' : null },
         sessionStorage: { getItem: () => options.sessionDebug ? '1' : null },
         fetch(url, request) { requests.push({ url, ...JSON.parse(request.body) }); return Promise.resolve({}); }

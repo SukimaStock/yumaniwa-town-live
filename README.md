@@ -6,7 +6,7 @@
 
 ## 町を歩く
 
-https://sukimastock.github.io/yumaniwa-town/
+https://yumaniwa.town/
 
 駅前広場から、灯串横丁、湯窓通り、レジャーセンターへ。
 町の中の店や施設をのぞくと、それぞれの作品につながっています。

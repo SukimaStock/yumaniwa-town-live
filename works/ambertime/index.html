@@ -1983,8 +1983,8 @@ body :is([contenteditable=""],[contenteditable="true"],[contenteditable="plainte
   "use strict";
   try {
     if (window.AmberTimeAnalytics) return;
-    const production = location.origin === "https://sukimastock.github.io" &&
-      /^\/yumaniwa-town\/works\/ambertime\/(?:index\.html)?$/.test(location.pathname);
+    const production = location.origin === "https://yumaniwa.town" &&
+      /^\/works\/ambertime\/(?:index\.html)?$/.test(location.pathname);
     const staging = location.origin === "https://sukimastock.github.io" &&
       /^\/yumaniwa-town-staging\/works\/ambertime\/(?:index\.html)?$/.test(location.pathname);
     const query = new URLSearchParams(location.search);

@@ -1,5 +1,9 @@
 # AGENTS.md
 
+**新本番は SukimaStock/yumaniwa-town-live（https://yumaniwa.town/）。旧版 SukimaStock/yumaniwa-town は保存専用。通常のリリースで変更・転送しない。**
+
+制作元は yumaniwa-town-staging。公開を承認した差分だけをこのリポジトリで検証し、PRを通す。旧版の保存データは移行・同期しない。新旧の配信先・計測先・復元先は分ける。
+
 **ここは本番（公開・保守・復旧）です。町を育てる作業は [Stagingの制作ルール](https://github.com/SukimaStock/yumaniwa-town-staging/blob/main/AGENTS.md) から始めます。**
 
 本番を変更するときは [安全運用](OPERATIONS.md) と [リリース手順](RELEASE-WORKFLOW.md) に従い、作者が今回明示した範囲だけを本番の最新 main から分岐した作業ブランチに反映する。文書の更新に町や作品の公開を含めない。
@@ -9,7 +13,7 @@
 湯間庭町は、個人制作したゲーム、触れるらくがき、記事などを、ひとつの架空の温泉町の中で歩いて見つけられるWebサイトです。
 
 公開URL:
-https://sukimastock.github.io/yumaniwa-town/
+https://yumaniwa.town/
 
 `README.md` は一般の訪問者向けです。開発手順、内部構造、デバッグ方法などを `README.md` に追加しないでください。
 

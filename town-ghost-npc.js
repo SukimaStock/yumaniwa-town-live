@@ -39,20 +39,37 @@
         var candidates = memory.getRecentWorkCandidates(7).filter(function (item) {
             if (!item || !dialogue.works || !dialogue.works[item.id]) return false;
             if (item.mentionDaysAgo !== null && item.mentionDaysAgo < 3) return false;
-            if (memory.topicRecentlyUsed(NPC_ID, 'work:' + item.id)) return false;
             return true;
         });
 
         if (!candidates.length) return null;
 
-        // 最近の足取りを優先しつつ、同じ作品ばかりにならないよう上位3件から選ぶ。
-        var shortList = candidates.slice(0, 3);
+        // 未言及、次に話題にしてから最も日が経った作品。同順位なら最近の足取りを優先。
+        var oldest = Math.max.apply(null, candidates.map(function (item) {
+            return item.mentionDaysAgo === null ? Infinity : item.mentionDaysAgo;
+        }));
+        var shortList = candidates.filter(function (item) {
+            return (item.mentionDaysAgo === null ? Infinity : item.mentionDaysAgo) === oldest;
+        }).slice(0, 3);
         var selected = shortList[Math.floor(Math.random() * shortList.length)];
         return {
             workId: selected.id,
             topic: 'work:' + selected.id,
             line: pickLine(dialogue.works[selected.id])
         };
+    }
+
+    function pickAmbientLine(now) {
+        var remarks = dialogue.calendar;
+        if (remarks && Math.random() < 0.15) {
+            var hour = now.getHours();
+            var period = hour < 5 || hour >= 22 ? 'late' : hour < 9 ? 'morning' :
+                hour < 16 ? 'day' : hour < 19 ? 'evening' : 'night';
+            var season = ['winter', 'spring', 'summer', 'autumn'][Math.floor(((now.getMonth() + 1) % 12) / 3)];
+            var line = remarks[Math.random() < 0.5 ? period : season];
+            if (line && line !== lastLine) return pickLine([line]);
+        }
+        return pickLine(dialogue.ambient);
     }
 
     function getTalkMode(topic) {
@@ -105,7 +122,7 @@
     function chooseGhostLine() {
         // 記憶機能が読めない環境でも、NPC自体は従来どおり使える。
         if (!memory) {
-            var fallbackLine = pickLine(dialogue.firstMeet || ['最近、赤い箱が置かれたんだけど、なんだろう…']);
+            var fallbackLine = pickLine(dialogue.firstMeet || ['……あ、見えてる？']);
             if (typeof window.trackYumaniwaEvent === 'function') {
                 window.trackYumaniwaEvent('Ghost Talk', {
                     scene: 'station_plaza',
@@ -126,18 +143,11 @@
         var line = '';
         var mentionedWorkId = null;
 
-        // 初対面より先に赤い箱を見つけた人には、その事実だけを静かに拾う。
+        // 先にポストを見ていても、初対面では挨拶だけ。発見の記憶は次に残す。
         if (isFirstMeet) {
-            if (memory.hasFlag('feedbackBoxSeen')) {
-                topic = 'feedback_box';
-                line = pickLine(dialogue.firstMeetAfterFeedback || dialogue.events && dialogue.events.feedbackBox);
-                memory.consumeNpcEvent(NPC_ID, 'feedbackBoxSeen');
-            } else {
-                topic = 'first_meet';
-                line = pickLine(dialogue.firstMeet);
-            }
+            topic = 'first_meet';
+            line = pickLine(dialogue.firstMeet);
         }
-        // 初対面の「赤い箱」が後からつながる、v1の最初の記憶イベント。
         else if (
             memory.hasFlag('feedbackBoxSeen') &&
             !memory.isNpcEventConsumed(NPC_ID, 'feedbackBoxSeen')
@@ -184,7 +194,7 @@
             // 普段はただ町のことを話す。記憶を毎回証明しない。
             if (!line) {
                 topic = 'ambient';
-                line = pickLine(dialogue.ambient);
+                line = pickAmbientLine(new Date());
             }
         }
 

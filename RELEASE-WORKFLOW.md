@@ -1,5 +1,9 @@
 # 湯間庭町 リリース運用
 
+**新本番は SukimaStock/yumaniwa-town-live（https://yumaniwa.town/）。旧版 SukimaStock/yumaniwa-town は保存専用。通常のリリースで変更・転送しない。**
+
+制作元は yumaniwa-town-staging。公開を承認した差分だけをこのリポジトリで検証し、PRを通す。旧版の保存データは移行・同期しない。新旧の配信先・計測先・復元先は分ける。
+
 **制作・検証は Staging、公開・保守・復旧は本番で行う。** 作品の完成条件、町の建物や仕草の制作基準は [Staging の制作ルール](https://github.com/SukimaStock/yumaniwa-town-staging/blob/main/AGENTS.md) と [公開条件](https://github.com/SukimaStock/yumaniwa-town-staging/blob/main/RELEASE-WORKFLOW.md) を参照する。ここでは本番への移送と公開後の確認を扱う。
 
 ## 基本フロー

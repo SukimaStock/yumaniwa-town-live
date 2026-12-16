@@ -64,25 +64,7 @@
                 "x": 4,
                 "y": 15,
                 "w": 15,
-                "h": 1
-            },
-            {
-                "x": 4,
-                "y": 16,
-                "w": 9,
-                "h": 4
-            },
-            {
-                "x": 16,
-                "y": 16,
-                "w": 3,
-                "h": 4
-            },
-            {
-                "x": 13,
-                "y": 19,
-                "w": 3,
-                "h": 1
+                "h": 5
             }
         ],
         "blockedRects": [
@@ -121,12 +103,6 @@
                 "y": 15,
                 "w": 5,
                 "h": 9
-            },
-            {
-                "x": 13,
-                "y": 16,
-                "w": 3,
-                "h": 3
             },
             {
                 "x": 4,
@@ -367,65 +343,25 @@
       edgeWarps: [{ side: 'left', min: 9, max: 14, target: 'station_plaza', targetSpawn: 'fromStreet' }],
       passableRects: [
         rect(1, 0, 2, 24), rect(3, 3, 21, 7), rect(0, 10, 1, 4),
-        rect(3, 10, 8, 11), rect(13, 10, 11, 11), rect(11, 12, 2, 9)
+        rect(3, 10, 21, 11)
       ],
       blockedRects: [
-        rect(0, 0, 1, 10), rect(3, 0, 21, 3), rect(11, 10, 2, 2),
+        rect(0, 0, 1, 10), rect(3, 0, 21, 3),
         rect(0, 14, 1, 10), rect(3, 21, 21, 3)
       ],
       blockedPoints: [],
       areaZones: [{ id: 'street', title: '湯窓通り', subtitle: 'まだ静かな商店街', area: rect(0, 0, 24, 24) }],
-      triggers: [
-        {
-          id: 'street_info', label: '通りの立て札', actionLabel: '読む', type: 'inspect',
-          text: '湯窓通り。\n\n今後、店や看板を少しずつ増やしていく予定の通りです。',
-          area: rect(11, 10, 2, 2), tapPadding: 1
-        }
-      ],
+      triggers: [],
       groundRects: [
         { x: 0, y: 0, w: 24, h: 24, color: '#d5c8b0' },
         { x: 0, y: 10, w: 24, h: 5, color: '#efe2bf' },
         { x: 5, y: 6, w: 19, h: 12, color: '#ead9b4' },
         { x: 6, y: 15, w: 15, h: 4, color: '#e4d1aa' }
       ],
-      props: [
-        {
-          id: 'yumado_street_info_sign',
-          objectId: 'standing_sign_01',
-          x: 11,
-          y: 10,
-          w: 2,
-          h: 2,
-          footY: 12,
-          enabled: true,
-          catalogKey: 'standingSignboard',
-          collision: {
-            enabled: false,
-            x: 0.14,
-            y: 0.7375,
-            w: 0.72,
-            h: 0.2625
-          },
-          interaction: {
-            enabled: true,
-            triggerId: 'street_info',
-            x: -0.00625,
-            y: 0.25,
-            w: 1.0125,
-            h: 0.75
-          },
-          tap: {
-            enabled: true,
-            x: -0.00625,
-            y: 0.175,
-            w: 1.0125,
-            h: 0.825
-          }
-        }
-      ],
+      props: [],
       decor: [
         deco(6, 4, 5, 4, '#6d776b', '#2d241b', '店'), deco(13, 4, 5, 4, '#8b7658', '#2d241b', '店'),
-        deco(19, 4, 4, 4, '#7b6650', '#2d241b', '空き'), deco(7, 16, 3, 2, '#7c6a57', '#2d241b', '看板'),
+        deco(19, 4, 4, 4, '#7b6650', '#2d241b', '空き'),
         deco(15, 16, 4, 2, '#7c6a57', '#2d241b', 'ベンチ'),
         deco(0, 10, 3, 5, '#a9b8c5', '#2d241b', '広場'), deco(21, 15, 1, 1, '#6f8468', '#2d241b', ''),
         deco(12, 16, 1, 1, '#6f8468', '#2d241b', ''), deco(14, 9, 1, 1, '#8b6f4b', '#2d241b', '')
@@ -571,16 +507,16 @@
           type: 'inspect',
           area: { x: 1, y: 2, w: 6, h: 4 },
           tapPadding: 1,
-          text: '案内カウンター。展示は左右に続いている。'
+          text: '案内カウンター。今は席を外しているようだ。'
         },
         {
           id: 'leisure_pickup',
-          label: 'おすすめ棚',
+          label: 'パンフレット置き場',
           actionLabel: '調べる',
           type: 'inspect',
           area: { x: 17, y: 2, w: 6, h: 4 },
           tapPadding: 1,
-          text: 'おすすめ棚。ときどき中身が入れ替わる。'
+          text: 'パンフレットが置かれている。'
         },
         {
           id: 'leisure_work_steamclock',
@@ -614,7 +550,7 @@
         },
         {
           id: 'leisure_work_diorama_calendar',
-          label: 'Diorama Calendar',
+          label: 'DioramaCalendar',
           actionLabel: '触る',
           type: 'work',
           workId: 'diorama-calendar',
@@ -628,7 +564,7 @@
           actionLabel: '見る',
           type: 'menu',
           target: 'leisure_catalog',
-          area: { x: 10, y: 14, w: 4, h: 4 },
+          area: { x: 10, y: 6, w: 4, h: 4 },
           tapPadding: 1,
           text: '展示ガイド。'
         }
@@ -704,7 +640,7 @@
         {
           id: 'leisure_catalog_terminal',
           objectId: 'leisure_catalog_terminal_01',
-          x: 10.5625, y: 15.125, w: 2.875, h: 2.875, footY: 18.0,
+          x: 10.5625, y: 7.125, w: 2.875, h: 2.875, footY: 10.0,
           enabled: true,
           catalogKey: 'worldObjectFacility',
           collision: { enabled: true, x: 0.12, y: 0.74, w: 0.76, h: 0.22 },
@@ -730,23 +666,21 @@
       edgeWarps: [{ side: 'down', min: 9, max: 14, target: 'station_plaza', targetSpawn: 'fromOnsen' }],
       passableRects: [
         rect(10, 1, 4, 2), rect(10, 7, 4, 8), rect(9, 8, 1, 5), rect(8, 9, 1, 4), rect(14, 9, 2, 4),
-        rect(7, 11, 1, 2), rect(17, 11, 1, 2), rect(8, 14, 1, 1), rect(15, 14, 1, 10), rect(11, 15, 2, 9),
-        rect(7, 16, 3, 2), rect(14, 16, 1, 3), rect(16, 16, 1, 8), rect(7, 18, 2, 6), rect(10, 19, 1, 5),
-        rect(13, 19, 1, 5)
+        rect(7, 11, 1, 2), rect(17, 11, 1, 2), rect(8, 14, 1, 1), rect(15, 14, 1, 2), rect(11, 15, 2, 2),
+        rect(7, 16, 3, 1), rect(14, 16, 3, 1), rect(7, 17, 10, 7)
       ],
       blockedRects: [
         rect(10, 0, 5, 1), rect(14, 1, 1, 8), rect(6, 3, 8, 3), rect(15, 3, 3, 3), rect(8, 6, 6, 1),
         rect(8, 7, 2, 1), rect(7, 8, 2, 1), rect(15, 8, 2, 1), rect(6, 9, 2, 2), rect(17, 9, 1, 2),
         rect(4, 10, 2, 3), rect(18, 10, 2, 4), rect(6, 11, 1, 2), rect(7, 13, 3, 1), rect(14, 13, 4, 1),
-        rect(9, 14, 1, 2), rect(14, 14, 1, 2), rect(10, 15, 1, 4), rect(13, 15, 1, 4), rect(9, 18, 1, 6),
-        rect(14, 19, 1, 5)
+        rect(9, 14, 1, 2), rect(14, 14, 1, 2), rect(10, 15, 1, 2), rect(13, 15, 1, 2)
       ],
       blockedPoints: [{ x: 15, y: 6 }, { x: 7, y: 14 }, { x: 16, y: 14 }, { x: 8, y: 15 }],
       areaZones: [{ id: 'onsen', title: '温泉方面', subtitle: 'ただいま工事中', area: rect(0, 0, 24, 24) }],
       triggers: [
         {
           id: 'onsen_notice', label: '工事看板', actionLabel: '読む', type: 'inspect',
-          text: 'この先は温泉方面。\n\nただいま工事中です。将来、町の上側へつながります。',
+          text: 'この先は温泉方面。\nただいま工事中。',
           area: rect(8, 3, 8, 4), tapPadding: 1
         }
       ],
@@ -803,44 +737,7 @@
 
   window.DESTINATIONS = window.DESTINATIONS || {};
 
-  if (!window.DESTINATIONS.tomogushi_game_board) {
-    window.DESTINATIONS.tomogushi_game_board = {
-      id: 'tomogushi_game_board',
-      title: 'ゲーム案内所',
-      subtitle: '灯串横丁',
-      description: '灯串横丁で遊べるゲームをまとめた案内所です。',
-      flavor: '入口近くの小さな店先に、今夜の案内札が並んでいる。',
-      returnScene: 'tomogushi_alley_map',
-      returnLabel: '灯串横丁',
-      menuTitle: '遊ぶゲームを選ぶ',
-      items: [
-        { workId: 'midnight-cola', label: '真夜中コーラ' },
-        { workId: 'yakitori-wars', label: 'Yakitori Wars' },
-        { kind: 'message', label: 'これから増えるゲーム', text: '新しいゲームは、まずこの一覧に追加していく想定です。' },
-        { kind: 'back', label: '横丁へ戻る' }
-      ]
-    };
-  }
-
-  if (!window.DESTINATIONS.leisure_catalog) {
-    window.DESTINATIONS.leisure_catalog = {
-      id: 'leisure_catalog',
-      title: '展示ガイド',
-      subtitle: '湯窓レジャーセンター',
-      description: '展示を全部個別の台にせず、ここから選択肢で見られるようにしたガイドです。',
-      flavor: '展示が増えても、通路や棚を毎回作り直さずに済む構成です。',
-      returnScene: 'leisure_center_map',
-      returnLabel: 'レジャーセンター',
-      menuTitle: '見たい展示を選ぶ',
-      items: [
-        { kind: 'message', label: '触れるらくがき一覧', text: '触れるらくがきの一覧をここから見せる想定です。' },
-        { kind: 'message', label: 'おすすめ展示', text: 'いま推したい展示や、最近追加した展示をここから案内できます。' },
-        { kind: 'message', label: 'テーマ別に見る', text: 'テーマ別の選び方にも対応しやすい構成です。' },
-        { kind: 'back', label: 'レジャーセンターへ戻る' }
-      ]
-    };
-  }
-
+  // The game board and the exhibition guide are defined in data/places.js.
   if (!window.DESTINATIONS.town_feedback_box) {
     window.DESTINATIONS.town_feedback_box = {
       id: 'town_feedback_box',

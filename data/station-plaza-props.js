@@ -318,18 +318,7 @@
             return false;
         }
 
-        var rect = placementRect(prop);
-        var lighting = window.YUMANIWA_TOWN_LIGHTING;
-        window.ctx.save();
-        window.ctx.imageSmoothingEnabled = false;
-        if (lighting) {
-            lighting.drawImage(window.ctx, window.currentScene, entry.image, prop.objectId,
-                rect.x, rect.y, rect.w, rect.h);
-        } else {
-            window.ctx.drawImage(entry.image, rect.x, rect.y, rect.w, rect.h);
-        }
-        window.ctx.restore();
-        return true;
+        return drawPlacementImage(prop, entry.image, prop.objectId);
     }
 
     // One snapped world rectangle for the sprite, its ground light and its shadow.
@@ -361,6 +350,20 @@
         }
     }
 
+    function drawPlacementImage(prop, image, objectId) {
+        var rect = placementRect(prop);
+        var lighting = window.YUMANIWA_TOWN_LIGHTING;
+        window.ctx.save();
+        window.ctx.imageSmoothingEnabled = false;
+        if (objectId && lighting) {
+            lighting.drawImage(window.ctx, window.currentScene, image, objectId, rect.x, rect.y, rect.w, rect.h);
+        } else {
+            window.ctx.drawImage(image, rect.x, rect.y, rect.w, rect.h);
+        }
+        window.ctx.restore();
+        return true;
+    }
+
     function drawTownActorsAndProps() {
         var props = getActiveProps();
         var tileSize = window.TILE_SIZE || 16;
@@ -387,6 +390,12 @@
             });
         }
 
+        var creation = window.YUMANIWA_CREATION_DRAFT;
+        var previews = creation ? creation.renderItems() : [];
+        previews.forEach(function(item, i) {
+            drawItems.push({kind:'creation', footY:item.prop.footY*tileSize, order:props.length+i, prop:item.prop, image:item.image});
+        });
+
         drawItems.push({
             kind: 'player',
             footY: window.player.y + window.player.h,
@@ -406,6 +415,8 @@
 
             if (item.kind === 'prop') {
                 if (drawTownProp(item.prop)) drawnPropCount += 1;
+            } else if (item.kind === 'creation') {
+                drawPlacementImage(item.prop, item.image);
             } else {
                 window.drawPlayerSprite(window.player.x, window.player.y);
             }
@@ -432,6 +443,7 @@
         resolvePropSrc: resolvePropSrc,
         preloadPropImage: getPropImage,
         preloadSceneProps: preloadSceneProps,
+        drawPlacementImage: drawPlacementImage,
         drawGroundLighting: drawGroundLighting,
         drawTownActorsAndProps: drawTownActorsAndProps
     };

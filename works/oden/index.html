@@ -1410,7 +1410,7 @@ function newGameSeed(previous){
 }
 const fixedTestSeed=test?(test.seed===undefined?808:test.seed):undefined;
 const model=new OdenModel({seed:fixedTestSeed===undefined?newGameSeed():fixedTestSeed,mode:test&&test.mode||'simmer'});
-const productionURL='https://sukimastock.github.io/yumaniwa-town/works/oden/';
+const productionURL='https://yumaniwa.town/works/oden/';
 const production=location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/')===productionURL;
 const testSession=!!(test||manual);
 const shareFoods=['daikon','tamago','konnyaku','chikuwa','kombu','ganmo'];
