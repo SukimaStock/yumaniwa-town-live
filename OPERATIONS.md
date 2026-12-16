@@ -2,7 +2,7 @@
 
 **新本番は SukimaStock/yumaniwa-town-live（https://yumaniwa.town/）。旧版 SukimaStock/yumaniwa-town は保存専用。通常のリリースで変更・転送しない。**
 
-制作元は yumaniwa-town-staging。公開を承認した差分だけをこのリポジトリで検証し、PRを通す。旧版の保存データは移行・同期しない。新旧の配信先・計測先・復元先は分ける。
+制作元は yumaniwa-town-staging。公開を承認した差分だけをこのリポジトリで検証し、PRを通す。旧版の保存データは移行・同期しない。新旧の配信先と復元先を分け、Plausible では共通のサイト内で新旧を別々に集計する。
 
 **制作ルールの正本は [Staging](https://github.com/SukimaStock/yumaniwa-town-staging/blob/main/AGENTS.md) に置く。本番は公開中の町を保守し、承認された変更だけを受け入れる。**
 
@@ -140,3 +140,12 @@ production 固有の次の条件を守る。
 - `Fix: sync production correction back to staging`
 
 `update` のように内容が分からない名前は、できるだけ避ける。
+
+## 新旧のアクセス推移
+
+Plausible のサイト ID は両版とも `sukimastock.github.io`。Events API の domain にはこの ID、url には実際のページ URL を使う。公開後、町と作品の直リンクを開き、新版の Hostname とページが記録され、旧版に混ざらないことを確認する。
+
+- 「湯間庭町 旧版」は Hostname が `sukimastock.github.io` で Page に `/yumaniwa-town/` を含むもの。Staging と itch を除く。
+- 「湯間庭町 新版」は Hostname に `yumaniwa.town` を含むもの。公開後に実際のホスト名を確認して完全一致に絞る。
+- 毎週、同じ終了済みの7日間で旧版の Total visits と前週差を見る。旧版の割合は旧版訪問数 ÷ 新旧の訪問数合計。合計ゼロなら割合は出さない。全体集計には他の配信先も含まれる。訪問数の変化から個人の移行は判定できない。
+- 旧版の流入が続く場合は、旧版の入口ページと参照元を確認する。旧版の自動転送や停止は行わない。

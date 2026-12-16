@@ -41,6 +41,8 @@ test('production initial pageview and later event use the current sketch build',
     const { root, requests } = analytics();
     assert.equal(requests.length, 1);
     assert.equal(requests[0].name, 'pageview');
+    assert.equal(requests[0].domain, 'sukimastock.github.io');
+    assert.equal(requests[0].url, 'https://yumaniwa.town/works/rojiura-masala/');
     assert.equal(requests[0].props.build, currentBuild);
     root.ROJIURA_BUILD = currentBuild;
     assert.equal(root.RojiuraAnalytics.track('Shift Start', { count: 1 }), true);
@@ -70,4 +72,11 @@ test('standalone pageview opt-out and runtime build override remain supported', 
     root.ROJIURA_BUILD = 'future-build';
     root.RojiuraAnalytics.track('Shift Start', {});
     assert.equal(requests[0].props.build, 'future-build');
+});
+
+test('Live does not send from GitHub Pages even with the shared site ID', () => {
+    const origin = 'https://sukimastock.github.io';
+    const { requests } = analytics({ location: { origin, hostname: 'sukimastock.github.io',
+        href: origin + '/yumaniwa-town-live/works/rojiura-masala/' } });
+    assert.equal(requests.length, 0);
 });
