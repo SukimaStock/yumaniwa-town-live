@@ -13,7 +13,11 @@
     var params = new URLSearchParams(window.location.search);
     var workId = String(params.get("work") || "").trim();
 
-    if (!/^[a-z0-9-]+$/.test(workId)) return;
+    if (!/^[a-z0-9-]+$/.test(workId)) {
+        addLink("apple-touch-icon", "./apple-touch-icon.png");
+        addLink("manifest", "./manifest.webmanifest");
+        return;
+    }
 
     var iconlessWorkIds = {
         "coffee-factory": true
