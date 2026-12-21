@@ -57,18 +57,10 @@
   // Default behavior reproduces the executable condition in the source:
   // swirl is added when shipVel · dir < 0 (moving away from the planet),
   // even though the Lua comment says "when approaching".
-  const QUERY = new URLSearchParams(window.location.search);
   const DEBUG = false;
-  const SWIRL_MODE = QUERY.get("swirl") === "approach" ? "approach" : "source";
-  // Author-verified control feel (2026-09-17): touch marks the thruster side.
-  // The pod is pushed away from the finger; the camera stays locked to the pod,
-  // so the world scrolls toward the finger / backward relative to travel.
-  // ?control=target keeps the first reconstruction for A/B comparison only.
-  const CONTROL_MODE = QUERY.get("control") === "target" ? "target" : "thruster";
-
-  // v0.3: Web ORBIT becomes a new implementation rather than a literal port.
-  // Keep a source-like profile for A/B comparison with ?physics=source.
-  const PHYSICS_PROFILE = QUERY.get("physics") === "source" ? "source" : "web";
+  const SWIRL_MODE = "source";
+  const CONTROL_MODE = "thruster";
+  const PHYSICS_PROFILE = "web";
   const WEB_FEEL = Object.freeze({
     maxSpeed: 520,
     maxAccel: 900,
@@ -8298,11 +8290,12 @@
   if (window.townWindowAdapter) window.parent.TownWindow.attach?.('orbit');
 
   SSE.createApp({
+    devtools: { enabled: false },
     id: "orbit-web-v24",
     logicalWidth: W,
     logicalHeight: H,
     initialScene: "title",
-    debug: true,
+    debug: false,
     pointerMode: "primary",
     analytics: { enabled: false },
     audio: {

@@ -1,6 +1,6 @@
 // SteamClock PWA service worker
 // Bump CACHE_VERSION when shipping a new release that should replace cached files.
-const CACHE_VERSION = "steamclock-v13";
+const CACHE_VERSION = "steamclock-v14";
 
 // Keep installation light. Decorative images are cached by the fetch handler
 // when they are requested after the first screen has appeared.
@@ -10,7 +10,7 @@ const PRECACHE_URLS = [
   "./manifest.webmanifest",
   "./codea-lite.js",
   "../../engine/sukimastock-engine.v0.2.0.js",
-  "./sketch.js?v=20261218-viewport",
+  "./sketch.js?v=20261221-live1",
 
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",

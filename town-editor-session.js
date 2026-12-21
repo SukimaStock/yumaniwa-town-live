@@ -121,6 +121,15 @@
         session.history.pop();
         return true;
     }
+    // Town navigation needs immutable scene data and collision grids only.
+    if (root.document && !root.document.getElementById('editor-panel')) {
+        root.YUMANIWA_EDITOR_SESSION = Object.freeze({
+            current: function () { return null; }, canLeave: function () { return true; },
+            isDirty: function () { return false; }, freeze: freeze, gridFromScene: gridFromScene,
+            clone: clone, same: same
+        });
+        return;
+    }
     root.YUMANIWA_EDITOR_SESSION = {
         current: function () { return session; }, open: open, discard: discard,
         end: function () { if (isDirty()) throw new Error('Discard changes before ending Editor session'); if (session) session.history.length = 0; session = null; },

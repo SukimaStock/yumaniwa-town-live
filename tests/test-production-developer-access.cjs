@@ -4,6 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createDOM}=require('./editor-dom.cjs');
 const root=path.resolve(__dirname,'..');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const stagingHtml=html+fs.readFileSync(path.join(__dirname,'staging-editor.html'),'utf8');
 const gate=fs.readFileSync(path.join(root,'developer-access.js'),'utf8');
 const main=fs.readFileSync(path.join(root,'main.js'),'utf8');
 function boot(pathname,search='',source=html) {
@@ -39,7 +40,7 @@ for(const pathname of ['/yumaniwa-town','/yumaniwa-town/','/','/yumaniwa-town-st
 for(const pathname of ['/yumaniwa-town-staging','/yumaniwa-town-staging/','/yumaniwa-town-staging/sub/']) {
     for(const search of ['','?dev=0','?dev=1']) {
         test('staging remains enabled: '+pathname+search,()=>{
-            const {c,document}=boot(pathname,search);
+            const {c,document}=boot(pathname,search,stagingHtml);
             assert.equal(c.DEV_MODE_ENABLED,true);
             const button=document.getElementById('btn-debug-toggle');
             assert(button);assert.equal(button.textContent,'開発');
@@ -51,12 +52,12 @@ for(const pathname of ['/yumaniwa-town-staging','/yumaniwa-town-staging/','/yuma
     }
 }
 test('existing staging button is preserved',()=>{
-    const source=html.replace('<div id="editor-panel"','<button id="btn-debug-toggle" type="button">開発</button><div id="editor-panel"');
+    const source=stagingHtml.replace('<div id="editor-panel"','<button id="btn-debug-toggle" type="button">開発</button><div id="editor-panel"');
     const {document}=boot('/yumaniwa-town-staging/','',source);
     assert.equal(document.querySelectorAll('#btn-debug-toggle').length,1);
 });
 test('shared close handles missing production entry without reopening development',()=>{
-    const {c,document}=boot('/yumaniwa-town/','?dev=1');
+    const {c,document}=boot('/yumaniwa-town/','?dev=1',stagingHtml);
     Object.assign(c,{finishPartEditorDrag(){},YUMANIWA_TOWN_INTERACTION:{cancel(){}},
         refreshTownPartDerivedData(){},updatePartEditorSelectionUi(){},updateInteractionHint(){},updateControlVisibility(){}});
     const start=main.indexOf('function closeTownEditor()');
@@ -66,10 +67,33 @@ test('shared close handles missing production entry without reopening developmen
     assert.equal(document.getElementById('editor-panel').style.display,'none');
 });
 test('changed script cache revisions match exact source',()=>{
-    for(const file of ['main.js','developer-access.js']) {
+    for(const file of ['main.js','developer-access.js','town-editor-session.js']) {
         const text=fs.readFileSync(path.join(root,file),'utf8');let hash=0x811c9dc5;
         for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),0x01000193)>>>0;
         const revision='auto-'+hash.toString(16).padStart(8,'0');
         assert(html.includes('./'+file+'?rev='+revision),file);
+    }
+});
+test('release page ships no author controls or load trace, including under a staging-like path',()=>{
+    assert.doesNotMatch(html,/id="(?:editor-panel|export-modal|debug-info)"|YUMANIWA_LOAD_TRACE|town-editor-(?:upgrade|spatial|safe-export)/);
+    const {c,document}=boot('/yumaniwa-town-staging/','?dev=1&debug=1&debugMap=1');
+    assert.equal(c.DEV_MODE_ENABLED,false);
+    vm.runInContext(fs.readFileSync(path.join(root,'town-editor-session.js'),'utf8'),c);
+    assert.equal(c.YUMANIWA_EDITOR_SESSION.open,undefined);
+    assert.equal(document.getElementById('btn-debug-toggle'),null);
+});
+test('live engine apps explicitly disable the dev panel, including parent query activation',()=>{
+    for(const work of ['orbit','dotweather','coffee-factory','diorama-calendar','steamclock','pumpoko']){
+        const src=fs.readFileSync(path.join(root,'works',work,work==='pumpoko'?'app.js':'sketch.js'),'utf8');
+        assert.match(src,/SSE\.createApp\(\{[\s\S]*?devtools:\s*\{\s*enabled:\s*false\s*\}/,work);
+        assert.doesNotMatch(src,/\bdebug:\s*true\b/,work);
+    }
+});
+test('Pages excludes internal documentation, tests and author-only scripts',()=>{
+    const excluded=fs.readFileSync(path.join(root,'_config.yml'),'utf8').split('\n').filter(x=>x.startsWith('  - ')).map(x=>x.slice(4));
+    for(const file of fs.readdirSync(root,{recursive:true}).map(String)){
+        if(!/\.md$|(^|\/)(?:tests|docs|tools)(?:\/|$)|^town-editor-(?!session)|(?:release-dependencies|work-lifecycle|standalone-pages)\.json$|^(?:FILES|PUBLIC_RELEASE_CHANGES)\.txt$/i.test(file))continue;
+        if(file.split('/').some(p=>p.startsWith('.')))continue;
+        assert(excluded.some(p=>file===p||file.startsWith(p+'/')),file);
     }
 });

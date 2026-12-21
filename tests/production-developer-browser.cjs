@@ -16,6 +16,12 @@ const server=http.createServer((req,res)=>{
     const file=path.resolve(base,relative);
     if(!file.startsWith(base+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
     let data=fs.readFileSync(file);
+    // Reconstruct the staging-only controls in the local harness when no checkout is provided.
+    if(stage && !stagingRoot && relative==='index.html'){
+        const fixture=fs.readFileSync(path.join(root,'tests/staging-editor.html'),'utf8');
+        const scripts=['upgrade','spatial','safe-export'].map(name=>'<script src="./town-editor-'+name+'.js"></script>').join('');
+        data=Buffer.from(data.toString().replace('<div id="ui-layer">',fixture+'<div id="ui-layer">').replace('</body>',scripts+'</body>'));
+    }
     // Hold an ordinary load-blocking image to observe the parsed page before window.onload.
     if(relative==='index.html'&&url.searchParams.has('slowLoad'))data=Buffer.from(data.toString().replace('</body>','<img alt="" src="./__slow_image.png"></body>'));
     res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);
@@ -47,8 +53,9 @@ const server=http.createServer((req,res)=>{
         releaseMain();await navigation;await off(blocked);await blocked.close();results.push('main.js delayed: no initial entry / no query entry: PASS');
         for(const query of ['', '?dev=1']) {
             const p=await page();await p.goto(origin+prefix+query);await off(p);
-            await p.waitForFunction(()=>window.YUMANIWA_ARRIVAL_READY);
+            await p.waitForFunction(()=>window.YUMANIWA_ARRIVAL_READY && isMessageOpen && !document.querySelector('#town-opening'));
             if(await p.evaluate(()=>isMessageOpen))await p.locator('#message-window').click();
+            await p.waitForFunction(()=>canControlTownPlayer());
             await p.keyboard.press('g');await p.keyboard.press('G');await p.keyboard.press('d');await p.keyboard.press('D');
             await p.evaluate(()=>toggleDebugMode());await off(p);
             const before=await p.evaluate(()=>player.x);await p.keyboard.down('ArrowRight');await p.waitForTimeout(200);await p.keyboard.up('ArrowRight');
@@ -61,8 +68,8 @@ const server=http.createServer((req,res)=>{
         await slow.goto(origin+prefix+'?dev=1&slowLoad=1',{waitUntil:'domcontentloaded'});await requested;
         assert.notEqual(await slow.evaluate(()=>document.readyState),'complete');await off(slow);
         releaseImage();await slow.waitForLoadState('load');await off(slow);await slow.close();results.push('window.onload delayed by image: no entry before/after load: PASS');
-        const stage=await page();stage.on('dialog',d=>d.accept());await stage.goto(origin+stagePrefix);
-        await stage.waitForFunction(()=>window.YUMANIWA_ARRIVAL_READY);
+        const stage=await page();stage.on('dialog',d=>d.accept());await stage.goto(origin+stagePrefix+'?dev=1');
+        await stage.waitForFunction(()=>window.YUMANIWA_ARRIVAL_READY && isMessageOpen && !document.querySelector('#town-opening'));
         if(await stage.evaluate(()=>isMessageOpen))await stage.locator('#message-window').click();
         assert.equal(await stage.evaluate(()=>DEV_MODE_ENABLED),true);
         assert.equal(await stage.locator('#btn-debug-toggle').count(),1);

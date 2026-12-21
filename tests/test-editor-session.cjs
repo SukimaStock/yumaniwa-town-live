@@ -6,7 +6,7 @@ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 assert(html.indexOf('./town-editor-session.js?') >= 0);
 assert(html.indexOf('./town-editor-session.js?') < html.indexOf('./main.js?'));
 assert(!html.includes('town-editor-comment-export.js'));
-const {document,Element}=createDOM(html);
+const {document,Element}=createDOM(html+fs.readFileSync(path.join(__dirname,'staging-editor.html'),'utf8'));
 let copied='', alerts=[], message='';
 const c={console,Date,Math,JSON,URLSearchParams,document,Image:function(){},
     setTimeout:()=>0,clearTimeout(){},requestAnimationFrame:()=>0,cancelAnimationFrame(){},addEventListener(){},
