@@ -88,6 +88,25 @@
       window.location.replace(target);
     })();
   </script>
+  <script>
+    (function () {
+      var loc = window.location;
+      var path = "/en/w/pumpoko/";
+      if (loc.origin !== "https://yumaniwa.town" || window.parent !== window ||
+          (loc.pathname !== path && loc.pathname !== path + "index.html") ||
+          new URLSearchParams(loc.search).get("open") === "1" ||
+          window.plausible || !document.head) return;
+      var tracker = window.plausible = function () {
+        (tracker.q = tracker.q || []).push(arguments);
+      };
+      tracker.init = function (options) { tracker.o = options || {}; };
+      tracker.init();
+      var script = document.createElement("script");
+      script.async = true;
+      script.src = "https://plausible.io/js/pa-sYe-y0PqpZapFe6FJVlK2.js";
+      document.head.appendChild(script);
+    })();
+  </script>
 </head>
 <body>
   <main class="card">
