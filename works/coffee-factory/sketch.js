@@ -2004,6 +2004,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.Kobi
     state.suppressCue=true;
   }
   SSE.createApp({
+    devtools: { enabled: false },
     id:"coffeefactory",logicalWidth:360,logicalHeight:640,initialScene:"setup",debug:false,
     outerBackground:"paper",sceneBackground:"paper",
     theme:{colors:{paper:C.paper},motion:{scene:SCREEN_FADE.duration}},

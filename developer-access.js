@@ -6,7 +6,8 @@
         path === "/yumaniwa-town-staging" ||
         path.indexOf("/yumaniwa-town-staging/") === 0;
 
-    var enabled = isStaging;
+    // The live page ships no author controls, even under a staging-like URL.
+    var enabled = isStaging && !!document.getElementById('editor-panel');
 
     if (typeof DEV_MODE_ENABLED !== "undefined") {
         DEV_MODE_ENABLED = enabled;

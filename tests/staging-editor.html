@@ -1,0 +1,44 @@
+<div id="editor-panel" style="display:none;" data-nosnippet>
+<div class="editor-header">
+<strong>マップ編集</strong>
+<button aria-label="閉じる" id="btn-close-editor" type="button">×</button>
+</div>
+<div class="editor-content">
+<label>編集対象
+          <select id="edit-target">
+<option value="passableRects">通行可能エリア</option>
+<option value="blockedRects">通行不可エリア</option>
+<option value="blockedPoints">通行不可ポイント</option>
+<option value="triggers">調べる場所（単独）</option>
+</select>
+</label>
+<div id="trigger-form" style="display:none;">
+<label>種類
+            <select id="trigger-type">
+<option value="inspect">調べる</option>
+<option value="warp">移動する</option>
+<option value="menu">メニューを開く</option>
+</select>
+</label>
+<label>ID <input id="trigger-id" type="text" value="" placeholder="自動"/></label>
+<label>遷移先 <input id="trigger-target" type="text" value=""/></label>
+<label>文章 <input id="trigger-text" type="text" value="新しい場所です。"/></label>
+</div>
+<div id="editor-status">編集対象を選んでタップしてください</div>
+<div class="editor-actions">
+<button id="btn-editor-undo" type="button">Undo</button>
+<button id="btn-editor-export" type="button">書き出す</button>
+</div>
+</div>
+</div>
+<div id="export-modal" style="display:none;" data-nosnippet>
+<div class="export-header">
+<strong>マップ設定を書き出す</strong>
+<button aria-label="閉じる" id="btn-close-export" type="button">閉じる</button>
+</div>
+<textarea id="export-textarea" spellcheck="false"></textarea>
+<button id="btn-copy-export" type="button">コピーする</button>
+</div><div id="debug-info" style="display:none;" data-nosnippet>
+<div id="coord-display">現在座標: (-, -)</div>
+<div id="clicked-coord">タップ: x=-, y=-</div>
+</div>

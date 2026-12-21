@@ -839,6 +839,7 @@
   }
 
   SSE.createApp({
+    devtools: { enabled: false },
     id: "steamclock",
     logicalWidth: DESIGN_W,
     logicalHeight: DESIGN_H,

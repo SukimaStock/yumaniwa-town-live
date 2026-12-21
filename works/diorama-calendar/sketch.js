@@ -1128,6 +1128,7 @@
   };
 
   SSE.createApp({
+    devtools: { enabled: false },
     id: "diorama-calendar",
     logicalWidth: LOGICAL_W,
     logicalHeight: LOGICAL_H,

@@ -8,9 +8,9 @@ const root = path.resolve(__dirname, '..');
 const worker = fs.readFileSync(path.join(root, 'works/steamclock/sw.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'works/steamclock/index.html'), 'utf8');
 const base = 'https://yumaniwa.town/works/steamclock/';
-const current = 'steamclock-v12';
+const current = 'steamclock-v14';
 const resolve = value => new URL(typeof value === 'string' ? value : value.url, base).href;
-const response = (body, status = 200, type = 'basic') => ({ body, status, type, clone() { return response(body, status, type); } });
+const response = (body, status = 200, type = 'basic') => ({ body, status, type, ok: status >= 200 && status < 300, clone() { return response(body, status, type); } });
 const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
 function harness({ offline = false, installFailure = false, networkResponse, initial = new Map() } = {}) {
@@ -90,11 +90,11 @@ test('failed precache does not activate an incomplete worker', async () => {
 });
 
 test('activation removes only old production SteamClock caches and preserves all other caches', async () => {
-  const names = ['steamclock-v9', 'steamclock-v10', current, 'steamclock-staging-v12', 'steamclock-staging-v13', 'yumaniwa-town-v7', 'dotweather-v3', 'unrelated-cache'];
+  const names = ['steamclock-v9', 'steamclock-v10', 'steamclock-v12', 'steamclock-v13', current, 'steamclock-staging-v12', 'steamclock-staging-v13', 'yumaniwa-town-v7', 'dotweather-v3', 'unrelated-cache'];
   const initial = new Map(names.map(name => [name, [[resolve('./sentinel-' + name), response(name)]]]));
   const h = harness({ initial });
   await h.lifecycle('activate');
-  assert.deepEqual(h.deleted.sort(), ['steamclock-v10', 'steamclock-v9']);
+  assert.deepEqual(h.deleted.sort(), ['steamclock-v10', 'steamclock-v12', 'steamclock-v13', 'steamclock-v9']);
   for (const name of names.filter(name => !h.deleted.includes(name))) {
     assert.equal(h.stores.get(name).get(resolve('./sentinel-' + name)).body, name);
   }
@@ -117,7 +117,7 @@ test('online navigation refreshes the cached entry for the next offline visit', 
   assert.equal(h.stores.get(current).get(resolve('./index.html')).body, r.response.body);
 });
 
-for (const asset of ['../../engine/sukimastock-engine.v0.2.0.js', './sketch.js?v=20261003-assets-v2']) {
+for (const asset of ['../../engine/sukimastock-engine.v0.2.0.js', './sketch.js?v=20261221-live1']) {
   test(`offline startup serves cached ${asset} without a network request`, async () => {
     const h = harness({ offline: true });
     await h.lifecycle('install');

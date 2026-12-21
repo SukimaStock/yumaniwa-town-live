@@ -1,0 +1,32 @@
+# Production Pages only. Keep authoring sources in Git.
+exclude:
+  - docs
+  - tests
+  - tools
+  - works/_template
+  - FILES.txt
+  - PUBLIC_RELEASE_CHANGES.txt
+  - data/work-lifecycle.json
+  - data/standalone-pages.json
+  - data/work-search-meta.js
+  - data/station-plaza-props.json
+  - works/yumaniwa-tourist-desk/release-dependencies.json
+  - works/steamclock/sukimastock-engine.js
+  - works/dotweather/sukimastock-engine.js
+  - town-editor-comment-export.js
+  - town-editor-safe-export.js
+  - town-editor-spatial-20260823.js
+  - town-editor-spatial.js
+  - town-editor-upgrade.js
+  - works/dotweather/tests
+  - works/oden/tests
+  - works/yumaniwa-tourist-desk/tests
+  - AGENTS.md
+  - DAILY_UPDATE_TEMPLATES.md
+  - OPERATIONS.md
+  - README.md
+  - RELEASE-WORKFLOW.md
+  - engine/README.md
+  - works/yumaniwa-tourist-desk/ANALYTICS.md
+  - works/yumaniwa-tourist-desk/PRODUCTION-RELEASE.md
+  - works/yumaniwa-tourist-desk/README.md

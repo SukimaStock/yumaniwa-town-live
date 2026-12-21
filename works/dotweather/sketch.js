@@ -247,6 +247,7 @@
   };
 
   SSE.createApp({
+    devtools: { enabled: false },
     id: "dotweather",
     logicalWidth: 360,
     logicalHeight: 640,

@@ -2739,8 +2739,10 @@ window.onload = function() {
     setupEvents();
     setupCompactTownController();
     setupInteractionHintButton();
-    setupEditorEvents();
-    markEditorExportCopied();
+    if (DEV_MODE_ENABLED) {
+        setupEditorEvents();
+        markEditorExportCopied();
+    }
     setupMessageLayerEvents();
     setupWorkPlayerEvents();
 
@@ -4196,11 +4198,11 @@ function closeTownEditor() {
     if (window.YUMANIWA_CREATION_DRAFT) window.YUMANIWA_CREATION_DRAFT.finish();
     window.YUMANIWA_TOWN_INTERACTION.cancel();
     pendingWarp = null;
-    document.getElementById('editor-panel').style.display = 'none';
+    if (document.getElementById('editor-panel')) document.getElementById('editor-panel').style.display = 'none';
     var button = document.getElementById('btn-debug-toggle');
     if (button) button.style.display = DEV_MODE_ENABLED ? 'block' : 'none';
     isEditMode = false; debugMode = false;
-    document.getElementById('debug-info').style.display = 'none';
+    if (document.getElementById('debug-info')) document.getElementById('debug-info').style.display = 'none';
     editStep = 0; currentHoverTile = null;
     editingPartIndex = -1;
     partDragState = null;
@@ -4212,6 +4214,7 @@ function closeTownEditor() {
 }
 
 function openTownEditorSession() {
+    if (!DEV_MODE_ENABLED) return;
     var existing = window.YUMANIWA_EDITOR_SESSION.current();
     window.YUMANIWA_EDITOR_SESSION.open(currentScene);
     if (!existing) resetTownEditorTransientState();
@@ -4454,6 +4457,7 @@ function setupEditorUnsavedGuard() {
 }
 
 function setupEditorEvents() {
+    if (!DEV_MODE_ENABLED) return;
     setupDeveloperToggleButton();
     ensureEditorSafetyUI();
     setupEditorUnsavedGuard();
