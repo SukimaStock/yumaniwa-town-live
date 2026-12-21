@@ -953,6 +953,23 @@
     }
   }
 
+  let townAdapter = null;
+  let townView = "intro";
+  try {
+    if (window.parent !== window && window.parent.TownWindow) {
+      if (!SHOWCASE_MODE) {
+        townAdapter = window.townWindowAdapter = { opening: true, revealAt: 0, state: () => townView };
+      }
+    }
+  } catch (_) { /* Independent embed. */ }
+
+  function onCalendarHeading(point) {
+    const g = calendarGeometry();
+    const offset = layerOffset(g.depth, state.theme);
+    return Math.abs(point.x - g.cx - offset.x) <= 83 &&
+      Math.abs(point.y - g.cy - offset.y - 63) <= 22;
+  }
+
   const calendarScene = {
     opaque: true,
 
@@ -990,6 +1007,15 @@
       drawOuterCover();
       drawLayer("frame");
 
+      // Only this month and the common frame block the first reveal.
+      if (townAdapter?.opening) {
+        const month = SSE.assets.progress(themeGroupName(state.theme));
+        const common = SSE.assets.progress("common");
+        if ([month, common].every(group => group.ready + group.error === group.total)) {
+          townAdapter.opening = false;
+          window.parent.TownWindow?.attach?.("diorama-calendar");
+        }
+      }
     },
 
     touch(touch) {
@@ -1003,7 +1029,7 @@
 
       if (touch.state === BEGAN) {
         const insideFrame = isInsideFrame(touch.x, touch.y);
-        state.pointerStart = { x: touch.x, y: touch.y };
+        state.pointerStart = { x: touch.x, y: touch.y, time: performance.now() };
         state.lastPointer = { x: touch.x, y: touch.y };
         state.pointerMoved = false;
         state.pointerMode = insideFrame ? "frame" : "outside";
@@ -1045,6 +1071,7 @@
       }
 
       if (touch.state === ENDED) {
+        if (townAdapter) townView = "play";
         const stationaryFrameTap =
           state.pointerMode === "frame" &&
           state.pointerStart &&
@@ -1069,7 +1096,13 @@
         // A short, stationary tap anywhere inside the framed diorama changes
         // month. Left half = previous month, right half = next month.
         // A drag uses the exact same area for parallax instead.
-        if (stationaryFrameTap) {
+        if (townAdapter && stationaryFrameTap &&
+            onCalendarHeading(state.pointerStart) && onCalendarHeading(touch)) {
+          if (performance.now() - state.pointerStart.time < 550) {
+            townAdapter.revealAt = Date.now();
+            townView = "clock";
+          }
+        } else if (stationaryFrameTap) {
           cycleMonth(state.pointerStart.x < CONFIG.centerX ? -1 : 1);
         }
 
@@ -1099,6 +1132,7 @@
     logicalWidth: LOGICAL_W,
     logicalHeight: LOGICAL_H,
     initialScene: "calendar",
+    outerBackground: "paper",
     debug: false,
     assets: buildAssetConfig(),
 

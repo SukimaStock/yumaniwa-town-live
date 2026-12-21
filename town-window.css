@@ -1,0 +1,357 @@
+/* The work owns its aspect ratio. Keep the return rim above the picture. */
+@font-face{font-family:TownMisaki;src:url("./works/ambertime/fonts/misaki_gothic_2nd.ttf") format("truetype");font-display:swap}
+#work-player[data-window] {
+    background:transparent;
+    --tw-left:env(safe-area-inset-left);
+    --tw-top:env(safe-area-inset-top);
+    --tw-w:calc(100% - var(--tw-left) - env(safe-area-inset-right));
+    --tw-h:calc(100% - var(--tw-top) - env(safe-area-inset-bottom));
+}
+#work-player[data-window] :is(#work-player-controls,#work-player-peek-tab),
+#town-window[hidden],#town-window [hidden] {display:none!important}
+#work-player[data-window] #work-player-content {
+    display:block; position:absolute; inset:0; margin:0!important; padding:0;
+    overflow:visible; background:var(--tw-surface,#080a0d);
+}
+#work-player[data-window] #work-player-frame {
+    position:absolute!important; inset:var(--tw-top) auto auto var(--tw-left)!important;
+    width:var(--tw-w)!important; height:var(--tw-h)!important; border:0;
+    border-radius:0; box-shadow:none!important;
+}
+#work-player[data-window] #work-player-content::after {
+    content:"";position:absolute;pointer-events:none;inset:0;
+    box-shadow:inset 0 0 0 1px #37261b,inset 0 0 0 2px #eed4a4;
+    transition:opacity .2s;opacity:0;
+}
+#work-player[data-window]:not([data-yunowa]):is(.tw-preview,.tw-visible) #work-player-content::after {
+    opacity:1;
+}
+/* Only the moving fold carries ink. The street and sign never take a
+   pointer from the work, even on its first usable frame. */
+body #work-player[data-yunowa].visible {animation:none}
+#work-player[data-yunowa] #work-player-frame {transition:none}
+#tw-imprint, #tw-line, #tw-street-base {
+    position:absolute; pointer-events:none; inset:0; width:100%; height:100%;
+}
+#town-loading-layer.failed #tw-imprint {display:none}
+#tw-street-base[hidden] {display:none}
+#tw-street-base {
+    overflow:hidden;
+    background:radial-gradient(circle at 50% 38%,var(--town-page-bg-a) 0%,var(--town-page-bg-b) 55%,var(--town-page-bg-c) 100%);
+}
+#tw-street-base > div {position:absolute;overflow:hidden}
+#tw-street {
+    position:absolute;display:block;image-rendering:pixelated;image-rendering:crisp-edges;
+}
+#tw-line {image-rendering:pixelated}
+.tw-entering #tw-pause,.tw-peeling :is(#tw-pause,#tw-rest){visibility:hidden}
+#work-player.tw-hand #town-window #tw-close {display:none}
+#work-player[data-yunowa].tw-leaving #town-window {opacity:1;transition:none}
+#work-player[data-yunowa].tw-leaving #town-window :not(#tw-line){visibility:hidden}
+#work-player[data-yunowa].tw-peeling #work-player-content {background:var(--tw-surface,#080a0d)}
+/* A direct link keeps its first still until the work is ready. The live
+   status remains readable. On failure the still is removed, revealing the card. */
+#tw-imprint + #work-player-loading .work-player-loading-card {opacity:0}
+#work-player:has(#tw-imprint):not(.tw-visible) #town-window #tw-close {transition:none}
+#work-player[data-yunowa] {
+    --yu-small: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h8v1H4zM2 1h12v1H2zM1 2h8v1H1zM11 2h4v1H11zM0 3h2v1H0zM4 3h3v1H4zM12 3h4v1H12zM0 4h2v1H0zM4 4h2v1H4zM13 4h3v1H13zM0 5h2v1H0zM4 5h1v1H4zM7 5h2v1H7zM14 5h2v1H14zM0 6h2v1H0zM6 6h3v1H6zM11 6h1v1H11zM14 6h2v1H14zM0 7h2v1H0zM5 7h4v1H5zM11 7h1v1H11zM14 7h2v1H14zM0 8h2v1H0zM5 8h4v1H5zM11 8h1v1H11zM14 8h2v1H14zM0 9h2v1H0zM4 9h2v1H4zM8 9h1v1H8zM14 9h2v1H14zM0 10h2v1H0zM4 10h2v1H4zM13 10h3v1H13zM0 11h2v1H0zM4 11h3v1H4zM12 11h4v1H12zM0 12h8v1H0zM10 12h6v1H10zM1 13h6v1H1zM9 13h6v1H9zM2 14h5v1H2zM9 14h5v1H9zM4 15h3v1H4zM9 15h3v1H9z'/%3E%3C/svg%3E");
+}
+/* The same return mark stays available through slow loads and errors. */
+#work-player[data-yunowa] #tw-close::before {
+    content:"";width:16px;height:16px;flex:none;background:currentColor;
+    -webkit-mask:var(--yu-small) center/16px 16px no-repeat;
+    mask:var(--yu-small) center/16px 16px no-repeat;
+}
+#work-player[data-window].tw-leaving #work-player-content {
+    background:transparent;
+}
+.tw-leaving #work-player-content::after{display:none}
+#town-window {
+    position:absolute;inset:0;z-index:6;pointer-events:none;box-sizing:border-box;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    font:14px/1.4 system-ui,sans-serif;color:var(--ink);
+}
+#town-window :is(button,a,input,dialog) {pointer-events:auto;touch-action:manipulation}
+#town-window :is(button,a) {
+    display:flex;align-items:center;justify-content:center;gap:5px;min-width:44px;min-height:44px;
+    font:inherit;color:inherit;text-decoration:none;background:none;cursor:pointer;border:none;padding:0;
+}
+#town-window :is(button,a):focus-visible {outline:2px solid var(--accent);outline-offset:-3px}
+#town-window :is(button,a):active {opacity:.7}
+/* The only navigation surface, including during slow or cached loads. */
+#town-window :is(#tw-close,#tw-menu) {
+    position:absolute;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));
+    font:400 16px/1 TownMisaki,monospace;font-synthesis:none;letter-spacing:0;
+    width:108px;height:48px;box-sizing:border-box;white-space:nowrap;color:var(--accent);
+    border:8px solid transparent;border-image:var(--frame) 12 fill / 8px;
+    filter:drop-shadow(0 2px 0 #08191f48);transform:translateX(-50%);
+}
+html:lang(en) #town-window :is(#tw-close,#tw-menu) {width:144px}
+.tw-pending #town-window #tw-menu{display:none}
+#town-window #tw-menu:not(:focus-visible){clip-path:inset(50%);pointer-events:none}
+#town-window #tw-close {
+    visibility:hidden;opacity:0;pointer-events:none;transform:translate(-50%,14px);
+    transition:opacity .155s,transform .155s,visibility .155s;
+}
+.tw-ready:not(.tw-peeling,.tw-leaving) #town-window:has(#tw-rest:not([hidden])) #tw-close,
+.tw-visible #town-window #tw-close,
+.tw-pending #town-window #tw-close {
+    visibility:visible;opacity:1;pointer-events:auto;transform:translateX(-50%);
+    transition:opacity .215s,transform .215s;
+}
+#town-window #tw-pause {
+    position:absolute;top:calc(var(--tw-top) + 6px);left:calc(var(--tw-left) + var(--tw-w) - 54px);
+    width:48px;height:48px;font:bold 16px system-ui;
+}
+#tw-pause span {color:var(--ink);background:rgb(var(--town-panel) / 80%);border:1px solid #f7daa8;border-radius:50%;width:30px;line-height:30px}
+[data-window=pumpoko] #tw-pause span {color:#684222;background:#fff5dce8;border-color:#785331;box-shadow:0 2px #79512c40}
+:is([data-window=by-the-way],[data-window=midnight-cola],[data-window=rojiura-masala]) #town-window #tw-pause {left:calc(var(--tw-left) + 6px)}
+[data-window=yakitori-wars] #town-window #tw-pause {left:calc(var(--tw-left) + 5px);top:calc(var(--tw-top) + max(var(--tw-h)*.16,min(115px,var(--tw-h)*.21)))}
+#tw-rest {position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;z-index:-1;background:#2d1e113d}
+#tw-rest div,#tw-dialog,#tw-status {
+    background:none;color:var(--ink);border:12px solid transparent;
+    border-image:var(--frame) 12 fill / 12px;text-align:center;padding:10px;
+    font:var(--town-body)/1.5 var(--town-sign);
+}
+#town-window :is(#tw-rest,#tw-dialog) button {
+    color:var(--accent);font:inherit;padding:0 12px;margin:4px auto 0;
+}
+#town-window :is(#tw-rest,#tw-dialog) button:is(:active,:focus-visible){background:var(--select)}
+#tw-status {position:absolute;bottom:24%;left:50%;transform:translateX(-50%);white-space:nowrap}
+#tw-dialog {width:min(80vw,300px);max-height:80dvh;touch-action:pan-y}
+#tw-note, #work-player .town-loading-caption.tw-error,
+#town-loading-layer.failed .town-loading-card,
+#station-guide-map-layer.map-error .town-loading-caption {
+    font:400 var(--town-body)/1.6 var(--town-text);
+    letter-spacing:normal;
+}
+#tw-dialog::backdrop {background:#130d07a6}
+#town-window:has(#tw-dialog[open], #tw-status:not([hidden])) :is(#tw-close,#tw-rest,#tw-pause,#tw-menu) {
+    display:none;
+}
+#work-player[data-window].tw-leaving {background:transparent}
+.tw-leaving #town-window {opacity:0;transition:opacity .17s}
+/* Street actions and area labels should never compete with the open visit. */
+#game-container:has(#work-player.visible[data-window]) :is(#interaction-hint,#area-title,#btn-debug-toggle) {
+    opacity:0!important;visibility:hidden!important;pointer-events:none!important;
+}
+/* One arrival veil, below the work layer. Only the top route shows its sign. */
+#town-loading-layer {
+    position:absolute;inset:0;z-index:499;display:grid;place-items:center;
+    background:rgb(var(--town-panel));opacity:0;visibility:hidden;pointer-events:none;
+    transition:opacity 480ms ease-out,visibility 0s 480ms;
+}
+#town-loading-layer.visible {opacity:1;visibility:visible;pointer-events:auto;transition:none}
+#town-loading-layer.failed {z-index:11500}
+#town-loading-layer .town-loading-card[hidden] {display:none}
+#town-loading-layer .town-loading-card {
+    box-sizing:border-box;max-width:calc(100% - 24px);padding:10px 16px;
+    font:400 16px/1.4 TownMisaki,monospace;font-synthesis:none;text-align:center;
+    color:var(--ink)!important;letter-spacing:1px;background:none!important;
+    /* First paint precedes town-pixel.js. Fallback is its own 32px theme C tile. */
+    border:8px solid transparent!important;
+    border-image:var(--frame,url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABtUlEQVR4AeyWsUrEQBRFx63WzlYbCxuxsxCEbUTY0trGn/AP9g/8CRtrywWxWRAs7MTGwkZbO7dTjnCG5cUkhpBsk4XDy7y8ue/OZBNmlMJvvL373SWhXSoYiAVdj7MBV23Dp9tZWqUsv1rDdVmd+dgnG7Cg7ziKjlgFHJ7NEuwfTBKQA3JVUAPMAWvJgQu07/p3QEe4g+h4c2+a4PJmkeDkYpqqoAaYA2hC1LXvv3fg4e4xNcEGdbFg4Ot1nkDH452tBHVC8T5zQB00IdYVDMSCrsfZgE5fnhcJeM6soK0BNNBCE+yjbjZgwsjz9rptrNLKBvingg6PT4/a9s3z0VKXHuDNbMBE33EwMOzAsAN5B+J7WvXxaPqqosW7D/ZRIxswYeTj4XXbWKWVDeAOOMXA/fU8Ld8/2/b+1UALTaAHKJwNmOg7FgxwigFcArsATY0xB9AANCHqFAzEAsc8xyY4ry5mA/47cQuOOcXA1fkkAc+zCmqAOaAOmuBYY9mAib7jaPnxtgE21iFugVMMxDz3/sI65oA15u1DT1j/DkRHjnVsLMt731hWZ55Vg+POd8BGZfEHAAD//xDEOFIAAAAGSURBVAMAkk2aOHrFhtwAAAAASUVORK5CYII=)) 12 fill / 8px!important;
+    filter:drop-shadow(0 3px 0 #06141776);
+}
+#work-player.is-loading #work-player-frame {opacity:0}
+#work-player-frame {transition:opacity 360ms ease}
+
+/* Map, reader and embedded works share one sign. */
+#station-guide-map-layer:not(.map-ready) .station-guide-map-window {
+    opacity:0;visibility:hidden;pointer-events:none;
+}
+#station-guide-map-layer:not(.map-ready) .station-guide-map-backdrop {background:#09141752}
+#station-guide-map-layer .station-guide-map-loading:not([hidden]) {
+    position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;
+}
+#station-guide-map-layer .station-guide-map-loading-close {
+    position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));pointer-events:auto;
+    min-width:124px;height:48px;border:8px solid transparent;border-image:var(--frame) 12 fill / 8px;
+    color:var(--accent);background:none;font:16px/1 TownMisaki,monospace;cursor:pointer;
+}
+#station-guide-map-layer.map-error .town-loading-caption {white-space:pre-line}
+#work-player.is-loading[data-frame-mode=reader],
+#work-player.is-loading[data-frame-mode=reader] #work-player-content,
+#work-player.is-loading[data-frame-mode=reader] #work-player-loading {background:transparent}
+#work-player.is-loading #work-player-frame {pointer-events:none}
+#work-player[data-window].tw-pending #work-player-content,
+#work-player[data-window] #work-player-loading {background:transparent}
+body #work-player #work-player-loading.visible {transition:none}
+#work-player[data-window] #work-player-loading .work-player-loading-card {
+    position:absolute;left:var(--sign-x,50%);top:var(--sign-y,50%);transform:translate(-50%,-50%);
+}
+.town-loading-sign {
+    display:flex;color:var(--ink);align-items:center;background:none;
+    width:max-content;min-width:min(158px,92%);max-width:92%;box-sizing:border-box;
+    flex-direction:column;gap:6px;text-align:center;padding:7px 18px 8px;
+    font:400 16px/1.35 TownMisaki,monospace;font-synthesis:none;letter-spacing:1px;
+    border:8px solid transparent!important;border-image:var(--frame) 12 fill / 8px!important;
+    filter:drop-shadow(0 3px 0 #06141776);
+}
+.town-loading-name {color:var(--emphasis);font-size:var(--town-body);overflow-wrap:anywhere}
+/* Outside the paused scene, so the town remains visible until the board is ready. */
+#board-loading {
+    position:absolute;left:50%;top:66%;transform:translate(-50%,-50%);
+    z-index:498;pointer-events:none;
+}
+#board-loading.board-recovery {
+    top:50%;pointer-events:auto;font:400 var(--town-body)/1.55 var(--town-text);letter-spacing:normal;
+}
+#board-loading.board-recovery div {display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#tw-retry, #board-loading.board-recovery button {
+    min-height:44px;padding:0 12px;border:1px solid currentColor;background:transparent;color:inherit;
+    font:inherit;cursor:pointer;touch-action:manipulation;
+}
+#tw-retry:is(:active,:focus-visible), #board-loading.board-recovery button:is(:active,:focus-visible) {background:var(--select)}
+#board-loading .town-loading-caption::after,
+#town-loading-layer:not(.failed) #town-loading-label::after,
+#station-guide-map-layer.visible.map-loading .town-loading-caption::after,
+#work-player.is-loading .town-loading-caption:not(.tw-error)::after {
+    content:"";display:inline-block;width:4px;height:4px;margin:0 18px 4px 9px;background:currentColor;
+    box-shadow:9px 0 currentColor,18px 0 currentColor;animation:tw-dots 1.2s step-end infinite;
+}
+@keyframes tw-dots {
+    0% {box-shadow:9px 0 rgb(var(--ink-rgb) / 27%),18px 0 rgb(var(--ink-rgb) / 27%)}
+    33% {box-shadow:9px 0 currentColor,18px 0 rgb(var(--ink-rgb) / 27%)}
+    66% {box-shadow:9px 0 currentColor,18px 0 currentColor}
+}
+#work-player[data-window].tw-pending:not(.tw-visible):not(:has(.tw-error)) #tw-close {animation:tw-wait .8s step-end!important}
+@keyframes tw-wait {from {visibility:hidden} to {visibility:visible}}
+body #work-player:not(.is-loading) #work-player-loading {display:none}
+[data-window] #tw-edge i{position:absolute;touch-action:none;pointer-events:auto;user-select:none}
+[data-window] #tw-edge i:first-child{top:env(safe-area-inset-top);left:50%;transform:translateX(-50%);width:clamp(148px,48%,234px);height:52px}
+[data-window] #tw-edge i:not(:first-child){top:28%;height:44%;width:24px;left:env(safe-area-inset-left)}
+[data-window] #tw-edge i:last-child{left:auto;right:env(safe-area-inset-right)}
+#town-window #tw-backdrop{position:absolute;inset:0;width:100%;height:100%;opacity:1;touch-action:none}
+.tw-visible #tw-rest{visibility:hidden}
+#town-window.tw-fading::after {
+    content:"";position:absolute;inset:0;z-index:1;pointer-events:auto;touch-action:none;
+}
+@media(prefers-reduced-motion:reduce){
+    #work-player[data-window] #work-player-content,#work-player[data-window] #work-player-content::after,#town-window #tw-close{transition:none!important}
+}
+/* The distilling lever extends to within 4% of the right edge. */
+#work-player[data-window="ambertime"] #tw-edge i:last-child{
+    width:min(24px,calc(var(--tw-w)*.03))
+}
+/* Leave the first row of controls (including the cola hold target)
+   tappable even when a portrait game sits in the middle of a wide screen. */
+:is([data-window=dotweather],[data-window=oden],[data-window=ambertime],[data-window=midnight-cola]):not(.tw-visible) #tw-edge i:first-child {
+    height:6px;
+}
+/* A browser can expand touch hits beyond the element. Keep the top hot
+   zone between the two corner actions of the centred 9:16 scenes. */
+:is([data-window=dotweather],[data-window=midnight-cola],[data-window=coffee-factory],
+    [data-window=junkissa-dive],[data-window=rojiura-masala]) #tw-edge i:first-child {
+    max-width:min(38vw,20dvh);
+}
+@media(max-height:600px),(max-width:339px) {
+    [data-window]:not(.tw-visible) #tw-edge i:first-child {height:6px}
+}
+
+@media(prefers-reduced-motion:reduce) {
+    .town-loading-sign .town-loading-caption::after, #town-loading-layer #town-loading-label::after {animation:none!important}
+}
+#town-loading-layer:not(.visible) #town-loading-label::after {animation-play-state:paused}
+/* An immediate action after arrival takes precedence over the fading greeting. */
+#game-container:has(#station-guide-map-layer.visible,#work-player.visible,#scene-container[style*="block"]) #town-loading-layer:not(.visible) {
+    transition:none;
+}
+
+/* Town windows 01–06. The edge is opaque; only the green surface lets the street through. */
+body[data-mode=C] :is(#scene-container,.menu-afterimage) .rpg-window,
+body[data-mode=C] #town-screen #message-window,
+body[data-mode=C] #station-guide-map-layer :is(.station-guide-map-window,.station-guide-map-confirm-card),
+#town-window :is(#tw-rest div,#tw-dialog),
+#work-player #yumaniwa-share-panel .yumaniwa-share-card {
+    box-sizing:border-box;
+    background:rgb(var(--town-panel) / 90%) padding-box;
+    border:8px solid transparent;
+    border-image:var(--frame) 12 / 8px;
+    border-radius:0;
+    color:var(--ink);
+    box-shadow:none;
+}
+body[data-mode=C] :is(#scene-container,.menu-afterimage) .rpg-window {
+    padding:9px 11px;
+    min-height:0;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+}
+body[data-mode=C] #scene-container:has(> .town-exit) {
+    padding-bottom:calc(74px + env(safe-area-inset-bottom));
+    padding-top:max(8px,env(safe-area-inset-top));
+}
+body[data-mode=C] #scene-container:has(> .town-exit) > .rpg-window {
+    max-height:calc(100% - 10px);
+}
+body[data-mode=C] #scene-container > button.town-exit {
+    position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;
+    transform:translateX(-50%);display:flex;align-items:center;justify-content:center;
+    gap:5px;width:108px;height:48px;min-height:48px;padding:0;margin:0;
+    box-sizing:border-box;border:8px solid transparent;border-image:var(--frame) 12 fill / 8px;
+    font:400 16px/1 TownMisaki,monospace;white-space:nowrap;color:var(--accent);
+    filter:drop-shadow(0 2px 0 #08191f48);background:none;
+}
+html:lang(en) body[data-mode=C] #scene-container > button.town-exit {width:144px}
+#scene-container .town-exit.rpg-menu-selected {outline:2px solid var(--accent);outline-offset:-3px}
+body[data-mode=C] #scene-container > button.town-exit::before {display:none}
+body[data-mode=C] #scene-container .town-page-dots {display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
+.town-page-dots i {width:6px;height:6px;background:#8b978e}
+.town-page-dots .current {width:10px;height:10px;background:var(--accent)}
+body[data-mode=C] #scene-container .rpg-window :is(.town-update-nav-arrow,.work-guide-arrow) {
+    min-width:44px;min-height:44px;box-sizing:border-box;padding:0;border-radius:0;
+    background:none;border:8px solid transparent;border-image:var(--frame) 12 fill / 8px;
+    color:var(--accent);font:16px/1 TownMisaki,monospace;
+}
+#scene-container .rpg-window :is(.town-update-nav-arrow,.town-decide,[data-guide-action=play])::before {display:none}
+#scene-container .rpg-window .town-update-nav-arrow.rpg-menu-selected {outline:2px solid var(--accent);outline-offset:-3px}
+body[data-mode=C] #station-guide-map-layer .station-guide-map-confirm {align-items:flex-end;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+body[data-mode=C] #station-guide-map-layer .station-guide-map-confirm-card {padding:8px 10px;gap:4px;font-family:var(--town-text)}
+body[data-mode=C] #station-guide-map-layer .station-guide-map-confirm-actions button,
+#work-player #yumaniwa-share-panel :is(.yumaniwa-share-action,#yumaniwa-share-close),
+#town-window #tw-dialog button {
+    font:400 16px/1.25 TownMisaki,monospace;min-height:44px;
+    border:0;background:transparent;border-radius:0;color:var(--ink);padding:4px;
+}
+body[data-mode=C] #scene-container .rpg-window :is(.town-decide,[data-guide-action=play]),
+body[data-mode=C] #station-guide-map-layer .station-guide-map-confirm-actions [data-action=confirm],
+#town-window #tw-dialog #tw-cancel,
+#work-player #yumaniwa-share-panel :is(#yumaniwa-share-native,#yumaniwa-share-native[hidden] + #yumaniwa-share-save) {
+    color:#202f2b;background:#f5dfa3;border:none;border-radius:0;
+    font:400 16px/1.25 TownMisaki,monospace;text-align:center;justify-content:center;
+    box-shadow:inset 0 -3px #b99256;padding:6px;
+    clip-path:polygon(3px 0,calc(100% - 3px) 0,calc(100% - 3px) 3px,100% 3px,100% calc(100% - 3px),calc(100% - 3px) calc(100% - 3px),calc(100% - 3px) 100%,3px 100%,3px calc(100% - 3px),0 calc(100% - 3px),0 3px,3px 3px);
+}
+#town-window #tw-dialog[open]{position:fixed;inset:auto 0 max(18px,env(safe-area-inset-bottom));margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:6px;width:min(360px,94%)}
+#town-window #tw-dialog button {margin:0}
+#town-window #tw-note {grid-column:1/-1;margin:6px}
+#town-window #tw-rest div {padding:12px 24px;font:16px/1.5 TownMisaki,monospace}
+#town-window #tw-rest #tw-resume {color:var(--accent);margin:5px auto 0}
+#work-player #yumaniwa-share-panel {align-items:flex-end;backdrop-filter:none;background:#10171a77}
+#work-player #yumaniwa-share-panel .yumaniwa-share-card {max-width:370px;padding:12px;overflow-wrap:anywhere}
+#work-player #yumaniwa-share-panel .yumaniwa-share-title {font:16px/1.4 TownMisaki,monospace}
+#work-player #yumaniwa-share-panel .yumaniwa-share-preview-wrap {border:none;border-radius:0;background:none}
+#work-player #yumaniwa-share-panel .yumaniwa-share-message {font:14px/1.5 var(--town-text);color:var(--ink)}
+#work-player #yumaniwa-share-panel .yumaniwa-share-actions:has([hidden]) {grid-template-columns:1fr}
+#work-player #yumaniwa-share-dismiss {border-radius:0;background:rgb(var(--town-panel));color:var(--accent)}
+body[data-mode=C] #town-screen #message-window {
+    padding:9px 12px 16px;font:15px/1.75 var(--town-text);
+}
+body[data-mode=C] #town-screen #message-window.town-dialogue {
+    /* layout-fix.css pins ordinary guidance to the bottom with !important. */
+    top:60%!important;bottom:auto!important;left:50%!important;right:auto!important;
+    transform:translateX(-50%)!important;
+    width:max-content!important;min-width:min(264px,91%);max-width:min(340px,94%)!important;
+    max-height:calc(40% - max(6px,env(safe-area-inset-bottom)))!important;
+    padding:10px 26px 10px 12px;font:16px/1.65 TownMisaki,monospace;
+}
+body[data-mode=C] #town-screen #area-title-main {
+    font:24px/1.2 TownMisaki,monospace;letter-spacing:0;white-space:pre-line;
+    overflow-wrap:anywhere;word-break:normal;max-width:calc(100vw - 48px)
+}
+body[data-mode=C] #aside-ghost {
+    background:#142526df;color:var(--ink);font:16px/1.35 TownMisaki,monospace;
+    border:0;border-radius:2px;box-shadow:none;
+}
+body[data-mode=C] #aside-ghost::after {display:none}

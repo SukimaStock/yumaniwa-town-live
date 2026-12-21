@@ -435,7 +435,7 @@ window.addEventListener("click", unlockAllSoundOnce);
 // 2. render/layout.js - 定数とレイアウト設定 (メリハリ強化版)
 // ==========================================
 let LAYOUT = {
-    CANVAS_WIDTH: window.innerWidth, CANVAS_HEIGHT: window.innerHeight,
+    CANVAS_WIDTH: window.innerWidth, CANVAS_HEIGHT: window.innerHeight, SCALE: 1,
     COLORS: {
         BG: "#0F0B0A",            
         TEXT_MAIN: "#E8DDC8",     // メイン文字
@@ -487,22 +487,83 @@ const ICON_DATA = {
 function getVisualPalette(status) { return VISUAL_STATES[status] || VISUAL_STATES.RAW; }
 function getLaneBounds(index) {
     const laneW = Math.min(90, LAYOUT.CANVAS_WIDTH * 0.28), laneH = Math.min(180, LAYOUT.CANVAS_HEIGHT * 0.3), gap = 15;
-    const totalW = (laneW * 3) + (gap * 2), startX = (LAYOUT.CANVAS_WIDTH - totalW) / 2, y = LAYOUT.CANVAS_HEIGHT / 2 - laneH / 2 - 40;
-    return { x: startX + index * (laneW + gap), y, w: laneW, h: laneH };
+    const totalW = (laneW * 3) + (gap * 2), startX = (LAYOUT.CANVAS_WIDTH - totalW) / 2;
+    // Leave room below the lanes for the gauge, flames and a gap above the buttons.
+    const y = Math.min(LAYOUT.CANVAS_HEIGHT / 2 - laneH / 2 - 40, getButtonBounds(0).y - laneH - 60);
+    // The order card reaches y=111. Keep each floating tag underneath it.
+    return { x: startX + index * (laneW + gap), y, w: laneW, h: laneH, tagY: Math.max(160, y) };
+}
+function getTitleLayout() {
+    const { CANVAS_WIDTH: width, CANVAS_HEIGHT: height, SCALE: scale } = LAYOUT;
+    const w = Math.min(240 / scale, width - 32), h = Math.max(56, 44 / scale);
+    const x = (width - w) / 2;
+    const y = Math.min(height / 2 + 90, height - 2 * h - 20 - 24);
+    return {
+        logoScale: Math.min(6, Math.floor(width / 110), Math.floor(height / 100)),
+        logoY: height / 2 - 130,
+        btnAi: { x, y, w, h },
+        btnPvp: { x, y: y + h + 20, w, h }
+    };
 }
 function getButtonBounds(index) {
     const positionMap = [0, 1, 3, 2], displayIndex = positionMap[index], col = displayIndex % 2, row = Math.floor(displayIndex / 2);
-    const btnW = Math.min(150, LAYOUT.CANVAS_WIDTH * 0.42), btnH = Math.min(80, LAYOUT.CANVAS_HEIGHT * 0.12), gapX = 15, gapY = 15;
+    const btnW = Math.min(150, LAYOUT.CANVAS_WIDTH * 0.42), btnH = Math.min(80, Math.max(44 / LAYOUT.SCALE, LAYOUT.CANVAS_HEIGHT * 0.12)), gapX = 15, gapY = 15;
     const totalW = (btnW * 2) + gapX, startX = (LAYOUT.CANVAS_WIDTH - totalW) / 2, totalH = (btnH * 2) + gapY;
     const y = LAYOUT.CANVAS_HEIGHT - totalH - Math.max(30, LAYOUT.CANVAS_HEIGHT * 0.05);
     return { x: startX + col * (btnW + gapX), y: y + row * (btnH + gapY), w: btnW, h: btnH };
 }
 function getCancelButtonBounds() {
-    const btnW = Math.min(315, LAYOUT.CANVAS_WIDTH * 0.85 + 15), btnH = Math.min(60, LAYOUT.CANVAS_HEIGHT * 0.1);
+    const btnW = Math.min(315, LAYOUT.CANVAS_WIDTH * 0.85 + 15), btnH = Math.max(44 / LAYOUT.SCALE, Math.min(60, LAYOUT.CANVAS_HEIGHT * 0.1));
     const startX = (LAYOUT.CANVAS_WIDTH - btnW) / 2, y = LAYOUT.CANVAS_HEIGHT - btnH - Math.max(10, LAYOUT.CANVAS_HEIGHT * 0.02);
     return { x: startX, y, w: btnW, h: btnH };
 }
-const getTime = () => performance.now();
+// Keep deferred actions (including AI moves) on the same clock as the board.
+let townPausedAt = null, townPausedDuration = 0;
+const getTime = () => (townPausedAt ?? performance.now()) - townPausedDuration;
+const pendingActions = new Set();
+function armAction(task) {
+    task.timer = setTimeout(() => {
+        pendingActions.delete(task);
+        task.run();
+    }, Math.max(0, task.due - getTime()));
+}
+function gameDelay(run, delay) {
+    const task = { run, due: getTime() + delay };
+    pendingActions.add(task);
+    if (townPausedAt === null) armAction(task);
+}
+  let inTown = false;
+  try { inTown = window.parent !== window && !!window.parent.TownWindow; } catch {}
+  if (inTown) {
+    const adapter = window.townWindowAdapter = {
+      state() {
+        if (townPausedAt !== null) return 'pause';
+        if (state.transition?.active) return 'play';
+        if (state.screen === 'title') return 'title';
+        if (state.screen === 'gameover' && state.resultScreenTimer >= 55) return 'end';
+        if (state.screen === 'clear' && state.resultScreenTimer >= 300) return 'end';
+        return 'play';
+      },
+      canPause: () => state.screen === 'game' && !state.transition?.active,
+      pause() {
+        if (townPausedAt !== null || !adapter.canPause()) return;
+        townPausedAt = performance.now();
+        for (const task of pendingActions) clearTimeout(task.timer);
+      },
+      resume() {
+        if (townPausedAt === null) return;
+        townPausedDuration += performance.now() - townPausedAt;
+        townPausedAt = null;
+        for (const task of pendingActions) armAction(task);
+      }
+    };
+    window.addEventListener('keydown', event => {
+      if (event.code !== 'KeyP' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (adapter.state() === 'pause') adapter.resume();
+      else if (adapter.canPause()) adapter.pause();
+    });
+  }
+
 
 // ==========================================
 // 3. game/flow.js - ゲーム進行とスコア
@@ -812,8 +873,8 @@ function spawnJuwaSmoke(laneIndex, amount, status) {
     };
 
     spawnBurst(0);
-    setTimeout(function() { spawnBurst(1); }, 100);
-    setTimeout(function() { spawnBurst(2); }, 200);
+    gameDelay(function() { spawnBurst(1); }, 100);
+    gameDelay(function() { spawnBurst(2); }, 200);
 }
 
 function spawnPerfectPopEffect(laneIndex) {
@@ -886,7 +947,7 @@ function updateCookPreview() {
             if (event.prevStatus !== "perfect" && event.newStatus === "perfect") {
                 SoundManager.play("perfect");
                 spawnPerfectPopEffect(event.laneIndex);
-                state.visuals.peakFlashes[state.lanes[event.laneIndex].id] = performance.now();
+                state.visuals.peakFlashes[state.lanes[event.laneIndex].id] = getTime();
                 state.visuals.perfectFlash = { timer: 15 };
             } else if (event.prevStatus !== "burnt" && event.newStatus === "burnt") {
                 SoundManager.play("burnt");
@@ -950,7 +1011,7 @@ function consumeWorker() {
 }
 function switchTurn() {
     state.isBusy = true;
-    setTimeout(() => {
+    gameDelay(() => {
         const nextP = 3 - state.currentPlayer;
         if (state.players[nextP - 1].workersRemaining > 0) {
             state.pendingPlayer = nextP; state.pendingTurnSplash = true; 
@@ -996,7 +1057,7 @@ function updateRoulette() {
 }
 
 function hasActiveImportantMessage() {
-    const now = performance.now();
+    const now = getTime();
     return state.visuals.statusMessages.some(m =>
         (m.type === "score" || m.isPerfect || m.isBonus || m.type === "result") && (now - m.startTime < (m.duration || 1000) - 200)
     );
@@ -1116,14 +1177,14 @@ function placeWorker(boxId) {
         const px = state.currentPlayer === 1 ?
         10 + panelW / 2 : LAYOUT.CANVAS_WIDTH - panelW - 10 + panelW / 2;
         const py = 15 + 95 + 10;
-        state.visuals.statusMessages.push({ type: "meat", amount: 1, player: state.currentPlayer, x: px, y: py, startTime: performance.now(), duration: 800 });
+        state.visuals.statusMessages.push({ type: "meat", amount: 1, player: state.currentPlayer, x: px, y: py, startTime: getTime(), duration: 800 });
         consumeWorker();
     } else {
         state.isBusy = true;
-        setTimeout(function() {
-            if (boxId === 2 && p.resources >= 1) { state.buildMode = "sapling"; state.pendingBox = boxId; state.buildModeStartTime = performance.now(); }
-            else if (boxId === 3) { state.buildMode = "harvest"; state.pendingBox = boxId; state.buildModeStartTime = performance.now(); }
-            else if (boxId === 4) { state.buildMode = "uchiwa"; state.pendingBox = boxId; state.buildModeStartTime = performance.now(); }
+        gameDelay(function() {
+            if (boxId === 2 && p.resources >= 1) { state.buildMode = "sapling"; state.pendingBox = boxId; state.buildModeStartTime = getTime(); }
+            else if (boxId === 3) { state.buildMode = "harvest"; state.pendingBox = boxId; state.buildModeStartTime = getTime(); }
+            else if (boxId === 4) { state.buildMode = "uchiwa"; state.pendingBox = boxId; state.buildModeStartTime = getTime(); }
             state.isBusy = false;
         }, 80);
     }
@@ -1135,11 +1196,11 @@ function tryBuildNode(node) {
     if (p.resources >= 1 && !node.built) {
         p.resources -= 1;
         const b = getLaneBounds(state.lanes.indexOf(node));
-        state.visuals.statusMessages.push({ type: "meat", amount: -1, player: state.currentPlayer, x: b.x + b.w / 2, y: b.y + b.h / 2, startTime: performance.now(), duration: 800 });
+        state.visuals.statusMessages.push({ type: "meat", amount: -1, player: state.currentPlayer, x: b.x + b.w / 2, y: b.y + b.h / 2, startTime: getTime(), duration: 800 });
         node.built = true; node.owner = state.currentPlayer;
         SoundManager.play("place");
         node.cookState = 0; node.justPlaced = true;
-        state.visuals.placedAt[node.id] = performance.now(); consumeWorker();
+        state.visuals.placedAt[node.id] = getTime(); consumeWorker();
     }
 }
 
@@ -1157,12 +1218,12 @@ function tryHarvestNode(node) {
         if (status !== "burnt") {
             if (p.resources < 1) return;
             p.resources -= 1;
-            state.visuals.statusMessages.push({ type: "meat", amount: -1, player: state.currentPlayer, x: msgX, y: meatMsgY, startTime: performance.now(), duration: 800, isSteal: true });
+            state.visuals.statusMessages.push({ type: "meat", amount: -1, player: state.currentPlayer, x: msgX, y: meatMsgY, startTime: getTime(), duration: 800, isSteal: true });
             if (stolenFrom !== null && state.players[stolenFrom - 1]) {
                 state.players[stolenFrom - 1].resources += 1;
                 const panelW = Math.min(100, LAYOUT.CANVAS_WIDTH * 0.25);
                 const stolenPx = stolenFrom === 1 ? 10 + panelW / 2 : LAYOUT.CANVAS_WIDTH - panelW - 10 + panelW / 2;
-                state.visuals.statusMessages.push({ type: "meat", amount: 1, player: stolenFrom, x: stolenPx, y: 15 + 95 + 10, startTime: performance.now() + 150, duration: 800, isSteal: true });
+                state.visuals.statusMessages.push({ type: "meat", amount: 1, player: stolenFrom, x: stolenPx, y: 15 + 95 + 10, startTime: getTime() + 150, duration: 800, isSteal: true });
             }
             state.hitStopTimer = 4;
         }
@@ -1193,7 +1254,7 @@ bonusText = "ORDER!"; }
         else if (isBonus) duration = 1300;
         state.visuals.statusMessages.push({ 
             type: "score", amount: scoreGained, player: state.currentPlayer, 
-            startTime: performance.now(), duration: duration, isPerfect: status === "perfect",
+            startTime: getTime(), duration: duration, isPerfect: status === "perfect",
             status: status,
             isBonus: isBonus, bonusText: bonusText, x: msgX, y: scoreMsgY
         });
@@ -1202,15 +1263,15 @@ bonusText = "ORDER!"; }
     if (status === "perfect") { 
         spawnPerfectHarvestEffect(laneIndex);
         state.hitStopTimer = 8;
-        state.visuals.traces.push({ laneIndex: laneIndex, type: "perfect", time: performance.now() });
+        state.visuals.traces.push({ laneIndex: laneIndex, type: "perfect", time: getTime() });
     } else if (status === "burnt") {
         spawnSmokeEffect(laneIndex, 2, "burnt");
-        state.visuals.traces.push({ laneIndex: laneIndex, type: "burnt", time: performance.now() });
+        state.visuals.traces.push({ laneIndex: laneIndex, type: "burnt", time: getTime() });
     } else if (status === "okay") {
-        state.visuals.traces.push({ laneIndex: laneIndex, type: "okay", time: performance.now() });
+        state.visuals.traces.push({ laneIndex: laneIndex, type: "okay", time: getTime() });
     }
     
-    state.visuals.ghosts.push({ laneIndex: laneIndex, status: status.toUpperCase(), startTime: performance.now(), cookState: node.cookState, owner: node.owner });
+    state.visuals.ghosts.push({ laneIndex: laneIndex, status: status.toUpperCase(), startTime: getTime(), cookState: node.cookState, owner: node.owner });
     node.built = false; node.owner = null; node.cookState = 0; node.justPlaced = false; consumeWorker();
 }
 
@@ -1224,8 +1285,8 @@ function tryUchiwaNode(node) {
 
         const laneIndex = state.lanes.indexOf(node);
         const b = getLaneBounds(laneIndex);
-        state.visuals.statusMessages.push({ type: 'fire', amount: 1, player: state.currentPlayer, startTime: performance.now(), duration: 800, x: b.x + b.w/2, y: b.y + b.h*0.2 });
-        state.visuals.uchiwaGusts[node.id] = performance.now();
+        state.visuals.statusMessages.push({ type: 'fire', amount: 1, player: state.currentPlayer, startTime: getTime(), duration: 800, x: b.x + b.w/2, y: b.y + b.h*0.2 });
+        state.visuals.uchiwaGusts[node.id] = getTime();
         consumeWorker();
     }
 }
@@ -1250,13 +1311,13 @@ function isInputLocked() {
         state.turnSplashTimer > 0 || state.aiBreathTimer > 0 || state.gameOver || state.players[cp - 1].workersRemaining <= 0 || isAIPlayer(cp);
 }
 function handleCanvasClick(event, canvas) {
-    const rect = canvas.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top;
+    if (townPausedAt !== null) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * LAYOUT.CANVAS_WIDTH / rect.width;
+    const y = (event.clientY - rect.top) * LAYOUT.CANVAS_HEIGHT / rect.height;
     if (state.screen === "title") {
         if (state.isBusy || (state.transition && state.transition.active)) return;
-        const cx = LAYOUT.CANVAS_WIDTH / 2, cy = LAYOUT.CANVAS_HEIGHT / 2;
-        const btnW = 240, btnH = 56, gapY = 76, btnStartY = cy + 90;
-        const btnAi = { x: cx - btnW/2, y: btnStartY, w: btnW, h: btnH };
-        const btnPvp = { x: cx - btnW/2, y: btnStartY + gapY, w: btnW, h: btnH };
+        const { btnAi, btnPvp } = getTitleLayout();
         if (x >= btnAi.x && x <= btnAi.x + btnAi.w && y >= btnAi.y && y <= btnAi.y + btnAi.h) { 
             state.visuals.titleClick = "ai";
             SynthSfx.play("title");
@@ -1292,10 +1353,10 @@ function handleCanvasClick(event, canvas) {
     if (state.buildMode) {
         const cb = getCancelButtonBounds();
         if (x >= cb.x && x <= cb.x + cb.w && y >= cb.y && y <= cb.y + cb.h) {
-            state.visuals.cancelClick = performance.now();
+            state.visuals.cancelClick = getTime();
             SynthSfx.play("tap");
             state.isBusy = true;
-            setTimeout(function() { state.buildMode = null; state.pendingBox = null; state.isBusy = false; }, 150); return;
+            gameDelay(function() { state.buildMode = null; state.pendingBox = null; state.isBusy = false; }, 150); return;
         }
         for (let i = 0; i < state.lanes.length; i++) {
             const l = getLaneBounds(i), padding = 15, node = state.lanes[i];
@@ -1317,7 +1378,7 @@ function handleCanvasClick(event, canvas) {
             if (boxId === 1) canUse = canUseMeat(state.currentPlayer); if (boxId === 2) canUse = canUseSkewer(state.currentPlayer);
             if (boxId === 3) canUse = canUseServe(state.currentPlayer); if (boxId === 4) canUse = canUseUchiwa(state.currentPlayer);
             if (canUse) { 
-                state.visuals.buttonClicks[i] = performance.now();
+                state.visuals.buttonClicks[i] = getTime();
                 if (boxId !== 1) {
                     SynthSfx.play("tap");
                 }
@@ -1325,12 +1386,12 @@ function handleCanvasClick(event, canvas) {
                 state.visuals.pendingButtonAction = {
                     index: i,
                     boxId: boxId,
-                    startTime: performance.now(),
+                    startTime: getTime(),
                     duration: 140
                 };
                 state.isBusy = true;
                 
-                setTimeout(function() {
+                gameDelay(function() {
                     if (state.visuals) state.visuals.pendingButtonAction = null;
                     placeWorker(boxId);
                 }, 140);
@@ -1341,8 +1402,8 @@ function handleCanvasClick(event, canvas) {
                 if (boxId === 2) reason = state.players[state.currentPlayer - 1].resources < 1 ? "NO MEAT" : "FULL";
                 if (boxId === 3) reason = "NO TARGET"; if (boxId === 4) reason = "NO TARGET";
                 if (reason) { 
-                    state.visuals.statusMessages.push({ type: "hint", text: reason, startTime: performance.now(), duration: 800, x: b.x + b.w/2, y: b.y - 15 });
-                    state.visuals.buttonErrors[i] = performance.now(); 
+                    state.visuals.statusMessages.push({ type: "hint", text: reason, startTime: getTime(), duration: 800, x: b.x + b.w/2, y: b.y - 15 });
+                    state.visuals.buttonErrors[i] = getTime();
                 }
             }
             return;
@@ -1471,17 +1532,17 @@ function playAITurn() {
     if (best.nodeId) {
         state.visuals.aiTargetLane = {
             laneId: best.nodeId,
-            startTime: performance.now(),
+            startTime: getTime(),
             duration: Math.min(delay, 500)
         };
     }
 
-    setTimeout(() => {
+    gameDelay(() => {
         try {
             if (best.type === "meat") placeWorker(1);
-            else if (best.type === "put") { state.buildMode="sapling"; state.buildModeStartTime=performance.now(); tryBuildNode(state.lanes.find(l=>l.id===best.nodeId)); }
-            else if (best.type === "serve") { state.buildMode="harvest"; state.buildModeStartTime=performance.now(); tryHarvestNode(state.lanes.find(l=>l.id===best.nodeId)); }
-            else if (best.type === "uchiwa") { state.buildMode="uchiwa"; state.buildModeStartTime=performance.now(); tryUchiwaNode(state.lanes.find(l=>l.id===best.nodeId)); }
+            else if (best.type === "put") { state.buildMode="sapling"; state.buildModeStartTime=getTime(); tryBuildNode(state.lanes.find(l=>l.id===best.nodeId)); }
+            else if (best.type === "serve") { state.buildMode="harvest"; state.buildModeStartTime=getTime(); tryHarvestNode(state.lanes.find(l=>l.id===best.nodeId)); }
+            else if (best.type === "uchiwa") { state.buildMode="uchiwa"; state.buildModeStartTime=getTime(); tryUchiwaNode(state.lanes.find(l=>l.id===best.nodeId)); }
         } finally { state.isAIThinking = false; }
     }, delay);
 }
@@ -1924,7 +1985,7 @@ function drawTitleButton(ctx, x, y, w, h, label, accentColor, isPressed = false)
     ctx.fillRect(x + 2, y + 2 + offset, w - 4, h - 4);
     ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
     ctx.fillRect(x + 2, y + 2 + offset, w - 4, 2);
-    ctx.font = getPixelFont(14);
+    ctx.font = getPixelFont(Math.max(14, 11 / LAYOUT.SCALE));
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     
@@ -1962,7 +2023,7 @@ function drawQuietCharcoal(ctx, cx, cy) {
     
     ctx.fillStyle = "rgba(12, 8, 6, 0.45)";
     ctx.fillRect(startX - 8, startY - 6, w + 16, h + 12);
-    const now = performance.now();
+    const now = getTime();
 
     for (let i = 0; i < 14; i++) {
         const pr1 = Math.abs(Math.sin(i * 13));
@@ -2154,7 +2215,7 @@ function drawLaneHint(ctx, lane, laneIndex, mode, activePlayer, pResources) {
     const b = getLaneBounds(laneIndex);
     const laneCx = b.x + b.w / 2;
     const floatDist = 10 * (1 - modeAlpha);
-    const hintY = b.y - 20 - floatDist;
+    const hintY = b.tagY - 20 - floatDist;
 
     ctx.save();
     ctx.globalAlpha = modeAlpha;
@@ -2879,7 +2940,7 @@ function drawGameScreen(ctx) {
 
             if (state.buildMode === "sapling") {
                 const tagFloatY = Math.sin(now / 200) * 3;
-                const ty = info.b.y - 10 + tagFloatY;
+                const ty = info.b.tagY - 10 + tagFloatY;
                 const baseColor = "#a07b5a"; 
                 const markColor = "#4a2818"; 
                 
@@ -3650,21 +3711,10 @@ function render(ctx) {
 
     const cx = LAYOUT.CANVAS_WIDTH / 2, cy = LAYOUT.CANVAS_HEIGHT / 2;
     if (state.screen === "title") {
-        const logoScale = Math.max(3, Math.floor(LAYOUT.CANVAS_WIDTH / 110));
-        const logoY = cy - 130; 
+        const { btnAi, btnPvp, logoScale, logoY } = getTitleLayout();
         drawPixelLogo(ctx, TITLE_LOGO_DATA, cx, logoY, logoScale);
-
-        const grillY = logoY + 78; 
-        drawQuietCharcoal(ctx, cx, grillY);
+        drawQuietCharcoal(ctx, cx, logoY + 26 * logoScale);
         renderParticlesAndOverlay(ctx, now, null);
-
-        const btnW = 240;
-        const btnH = 56; 
-        const gapY = 76;
-        const btnStartY = cy + 90; 
-
-        const btnAi = { x: cx - btnW/2, y: btnStartY, w: btnW, h: btnH };
-        const btnPvp = { x: cx - btnW/2, y: btnStartY + gapY, w: btnW, h: btnH };
         drawTitleButton(ctx, btnAi.x, btnAi.y, btnAi.w, btnAi.h, "VS AI", null, state.visuals.titleClick === "ai");
         drawTitleButton(ctx, btnPvp.x, btnPvp.y, btnPvp.w, btnPvp.h, "VS PLAYER", null, state.visuals.titleClick === "pvp");
     } else if (state.screen === "game") { 
@@ -3945,22 +3995,46 @@ function drawPlayerPanel(ctx, player, x, y, w, h, idx, activePlayer) {
 // ==========================================
 window.addEventListener("DOMContentLoaded", () => {
     const canvas = document.getElementById("game"); if (!canvas) return; const ctx = canvas.getContext("2d");
-    document.body.style.margin = "0"; document.body.style.backgroundColor = "#111"; document.body.style.height = "100vh"; document.body.style.overflow = "hidden"; document.body.style.touchAction = "none";
+    document.body.style.margin = "0"; document.body.style.height = "100vh"; document.body.style.overflow = "hidden"; document.body.style.touchAction = "none";
+    let resizeOnResume = false;
     function resize() {
         const dpr = window.devicePixelRatio || 1, vw = window.visualViewport ? window.visualViewport.width : window.innerWidth, vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-        LAYOUT.CANVAS_WIDTH = vw; LAYOUT.CANVAS_HEIGHT = vh; canvas.width = vw * dpr; canvas.height = vh * dpr; canvas.style.width = 
-        vw + "px"; canvas.style.height = vh + "px"; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        // Keep the fixed-size grill clear of the scorecards, order and actions.
+        // Draw the table across the entire viewport, even on a short landscape screen.
+        if (vw <= 0 || vh <= 0) return;
+        canvas.style.width = vw + "px";
+        canvas.style.height = vh + "px";
+        // Resetting the bitmap would erase the frozen board. Let CSS fit
+        // that frame until the game can paint at the new resolution.
+        resizeOnResume = townPausedAt !== null;
+        if (resizeOnResume) return;
+        const scale = Math.min(1, vw / 370, vh / 540);
+        LAYOUT.SCALE = scale;
+        LAYOUT.CANVAS_WIDTH = vw / scale;
+        LAYOUT.CANVAS_HEIGHT = vh / scale;
+        canvas.width = Math.round(vw * dpr);
+        canvas.height = Math.round(vh * dpr);
+        ctx.setTransform(canvas.width / LAYOUT.CANVAS_WIDTH, 0, 0, canvas.height / LAYOUT.CANVAS_HEIGHT, 0, 0);
     }
     window.addEventListener("resize", resize);
     resize();
     let lastTouchTime = 0;
-    canvas.addEventListener("touchstart", (e) => { e.preventDefault(); lastTouchTime = Date.now(); handleCanvasClick({ clientX: e.touches[0].clientX, clientY: e.touches[0].clientY }, canvas); }, { passive: false });
+    canvas.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        lastTouchTime = Date.now();
+        // The previous player may still be touching the board. Only a new
+        // contact can choose an action, at most once for this event.
+        const contact = e.changedTouches[0];
+        if (contact) handleCanvasClick(contact, canvas);
+    }, { passive: false });
     canvas.addEventListener("click", (e) => { if (Date.now() - lastTouchTime < 500) return; handleCanvasClick(e, canvas); });
     function loop() {
+        if (townPausedAt !== null) { requestAnimationFrame(loop); return; }
         try {
             if (state && state.hitStopTimer > 0) { state.hitStopTimer--;
             }
             else { 
+                if (resizeOnResume) resize();
                 updateTransition();
                 updateRoulette(); updateIntroSequence(); updateCookPreview(); 
                 updateRoundEndPause();

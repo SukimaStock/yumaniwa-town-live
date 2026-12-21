@@ -13,16 +13,20 @@ const originalStaging='70d2d0d27ead868f6ab623cb7d0e2eaf526e1588';
 const published=["orbit","diorama-calendar","rojiura-masala","steamclock","dotweather","junkissa-dive","midnight-cola","yakitori-wars","pumpoko","coffee-factory","oden","by-the-way","ambertime"];
 const articles=["a6e80d044f734d4693d0926541fcba22", "note-20260904-ddca9fa0", "31beb527cad14b72a2afdc57f4b986b4", "3fbab1d8a9b14123bfdb1461a94e8098", "5b5f9715572b4d8a894c06b220c9139c", "95d48e6613ce4037907364809ee3359f", "ea784083edc146d298ba5b7c33a1b7f1", "fac8492827054dd8a3922c8b8396198a", "note-20260717-153a44e0", "note-20260731-n6565e030d711", "note-20260807-n845da26b1b0b", "note-20260917-c12ade65", "note-20261009-n308001a6a00a", "note-n21f2389ac91d"];
 const articleCatalog=require('../tools/shinpo-migrate.cjs').articleCatalog({env:'production',publishedArticles:articles,root});
+// Release candidate from staging a932e5d51f22820e2bc978f9e8df852547b0d141.
+// app.js excludes only the dev query / PumpokoProbe block. world-draw.js
+// clips failed crossings. Audio, physics, engine and other pins are unchanged.
+// These fixed blobs verify the candidate only, never authorize deployment.
 const canonical={
   "works/pumpoko/index.html": "e03caabef14f374d0105f8c4997c8e1b19ff2ca7",
   "works/pumpoko/style.css": "b42d76baefa4f3b19d3efc79dd65db9cfe25c88b",
-  "works/pumpoko/app.js": "eb1e021f792ff35339220ad1988c60f888a57107",
+  "works/pumpoko/app.js": "b0546d0886a7fc59bf3b26bd78d64eb738941141",
   "works/pumpoko/physics.js": "802a02b8312fadb04095055a02b7daa1f0b4fdd8",
   "works/pumpoko/world.js": "be733cc250b02d4b9d5d267ad9b2aee4fdb73900",
   "works/pumpoko/courses.js": "da2f86974fdeef38e55ecf507e1bd0ecf841e141",
   "works/pumpoko/material.js": "5c117fce0683f3c7848822eb84b97ae73c5b16fd",
   "works/pumpoko/draw.js": "70e21f98defd9101bafa57c38ce184f38648654e",
-  "works/pumpoko/world-draw.js": "52e3d0e662e97fd98dfae6a36630a15b5bed5622",
+  "works/pumpoko/world-draw.js": "8574f9677002a3158342f5f9f03286e420cc5d4a",
   "works/pumpoko/prologue.js": "84dc92be6a2887672b79226f2f31856131e6450e",
   "works/pumpoko/title-draw.js": "c95631068b71ede91ce4e6d5fed73269f424bdd2",
   "works/pumpoko/opening.js": "55f1234d8797508fb0eb26b8f3d851d50d157fcb",
@@ -95,14 +99,16 @@ test('AmberTime publication uses the debug-disabled release package',()=>{
     assert.ok(!fs.existsSync(path.join(work,name)),'unexpected debug file: '+name);
   }
 });
-test('PUMPOKO runtime stays byte-exact; only named SEO head fields may differ',()=>{
+test('PUMPOKO runtime stays byte-exact; exact SEO fields and touch2 script',()=>{
+  assert.equal(Object.keys(canonical).length,24);
   for(const [name,expected] of Object.entries(canonical)){
     const full=path.join(root,name);
     assert.ok(fs.existsSync(full),'missing verified source: '+name);
     if(name==='works/pumpoko/index.html'){
       const baseline=execFileSync('git',['cat-file','blob',expected],{cwd:root,encoding:'utf8'});
-      const allowed=baseline.replace('<meta name="robots" content="noindex,nofollow">','<meta name="robots" content="noindex,follow">').replace('<title>PUMPOKO 02</title>','<title>PUMPOKO</title>');
-      assert.equal(fs.readFileSync(full,'utf8'),allowed,'only the two specified SEO head fields may change; all runtime markup/scripts must stay exact');
+      const allowed=baseline.replace('<script src="./app.js"></script>','<script src="./app.js?v=touch2"></script>').replace('<meta name="robots" content="noindex,nofollow">','<meta name="robots" content="noindex,follow">').replace('<title>PUMPOKO 02</title>','<title>PUMPOKO</title>');
+      assert.equal(fs.readFileSync(full,'utf8'),allowed,'expected exact production head and touch2 script');
+      assert.equal(execFileSync('git',['hash-object',full],{cwd:root,encoding:'utf8'}).trim(),'ef32e881005cab810197c5e2459ea57e2d4876d6');
     }else assert.equal(execFileSync('git',['hash-object',full],{cwd:root,encoding:'utf8'}).trim(),expected,'different blob: '+name);
   }
   const actual=fs.readdirSync(path.join(root,'works/pumpoko'),{withFileTypes:true});

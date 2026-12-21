@@ -8,6 +8,7 @@
   <meta name="description" content="SteamClock — a steampunk analog and nixie clock by SukimaStock.">
   <meta name="theme-color" content="#100c0b">
   <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex,follow">
   
 
   <!-- Start the two largest above-the-fold images before the runtime scripts. -->
@@ -84,8 +85,6 @@
       -webkit-tap-highlight-color: transparent;
     }
   </style>
-
-<meta name="robots" content="noindex,follow">
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
@@ -115,136 +114,46 @@
     })();
   </script>
 
-  <!-- Debug-only nixie font comparison. Production remains Barlow Condensed. -->
-  <script>
-    (() => {
-      function hasDebug(targetWindow) {
-        try {
-          const value = new URLSearchParams(targetWindow.location.search).get("debug");
-          return value === "1" || value === "true";
-        } catch (_error) {
-          return false;
-        }
-      }
-
-      const enabled =
-        hasDebug(window) ||
-        (window.top && window.top !== window && hasDebug(window.top));
-
-      if (!enabled || typeof window.font !== "function") return;
-
-      const choices = {
-        raleway: {
-          label: "RALEWAY",
-          stack: '"Raleway", sans-serif'
-        },
-        roboto: {
-          label: "ROBOTO COND",
-          stack: '"Roboto Condensed", sans-serif'
-        },
-        barlow: {
-          label: "BARLOW COND",
-          stack: '"Barlow Condensed", sans-serif'
-        },
-        ibm: {
-          label: "IBM PLEX COND",
-          stack: '"IBM Plex Sans Condensed", sans-serif'
-        }
-      };
-
-      let selected = "barlow";
-      const originalFont = window.font;
-
-      const fontSheet = document.createElement("link");
-      fontSheet.rel = "stylesheet";
-      fontSheet.href =
-        "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@100&family=Raleway:wght@100&family=Roboto+Condensed:wght@100&display=swap";
-      document.head.appendChild(fontSheet);
-
-      window.font = function steamClockDebugFont(fontName) {
-        if (arguments.length === 0) return originalFont();
-        const isNixieFontRequest =
-          typeof fontName === "string" && fontName.includes("AvenirNext-UltraLight");
-        if (isNixieFontRequest) {
-          return originalFont(choices[selected].stack);
-        }
-        return originalFont(fontName);
-      };
-
-      function setFont(key) {
-        if (!choices[key]) return selected;
-        selected = key;
-        const buttons = document.querySelectorAll("[data-nixie-font]");
-        for (const button of buttons) {
-          const active = button.dataset.nixieFont === selected;
-          button.setAttribute("aria-pressed", active ? "true" : "false");
-        }
-        return selected;
-      }
-
-      function mount() {
-        const body = document.querySelector("#steamclock-debug-panel .sc-debug-body");
-        if (!body || body.querySelector("[data-role='nixie-font-switcher']")) return false;
-
-        const style = document.createElement("style");
-        style.textContent = `
-          #steamclock-debug-panel [data-role="nixie-font-switcher"] {
-            margin-top: 9px;
-          }
-          #steamclock-debug-panel [data-nixie-font][aria-pressed="true"] {
-            color: #17100d;
-            background: #f5c777;
-            border-color: #f5c777;
-          }
-          #steamclock-debug-panel .sc-debug-note {
-            margin-top: 6px;
-            color: rgba(241, 223, 189, 0.54);
-            font-size: 9px;
-          }
-        `;
-        document.head.appendChild(style);
-
-        const section = document.createElement("div");
-        section.dataset.role = "nixie-font-switcher";
-        section.innerHTML = `
-          <div class="sc-debug-label">NIXIE FONT</div>
-          <div class="sc-debug-grid">
-            <button data-nixie-font="raleway" aria-pressed="false">RALEWAY</button>
-            <button data-nixie-font="roboto" aria-pressed="false">ROBOTO COND</button>
-            <button data-nixie-font="barlow" aria-pressed="true">BARLOW COND</button>
-            <button data-nixie-font="ibm" aria-pressed="false">IBM PLEX COND</button>
-          </div>
-          <div class="sc-debug-note">All candidates use weight 100.</div>
-        `;
-        body.appendChild(section);
-
-        for (const button of section.querySelectorAll("[data-nixie-font]")) {
-          button.addEventListener("click", () => setFont(button.dataset.nixieFont));
-        }
-
-        if (window.SteamClockDebug) {
-          const previousGetState = window.SteamClockDebug.getState;
-          window.SteamClockDebug.setNixieFont = setFont;
-          window.SteamClockDebug.getNixieFont = () => selected;
-          window.SteamClockDebug.getState = () => ({
-            ...(typeof previousGetState === "function" ? previousGetState() : {}),
-            nixieFont: selected
-          });
-        }
-
-        setFont(selected);
-        return true;
-      }
-
-      window.SteamClockFontDebug = { mount, setFont, getFont: () => selected };
-    })();
-  </script>
-
-  <script src="sketch.js?v=20261003-assets-v2"></script>
+  <script src="sketch.js?v=20261218-viewport"></script>
 
   <script>
-    CodeaLite.start("gameCanvas");
-    if (window.SteamClockFontDebug) window.SteamClockFontDebug.mount();
+    // Without the sketch the engine starts its empty fallback scene.
+    let clockReady = false;
+    try {
+      CodeaLite.start("gameCanvas");
+      clockReady = SSE.app.current() === "clock";
+    } catch (error) { console.warn("SteamClock startup failed", error); }
+    if (!clockReady && window.parent === window) {
+      const retry = document.createElement("button");
+      retry.textContent = navigator.language.startsWith("ja") ? "読み込めませんでした。再試行" : "Could not load. Try again";
+      retry.style.cssText = "position:fixed;top:45%;left:10%;width:80%;min-height:48px;z-index:10";
+      retry.onclick = () => location.reload();
+      document.body.append(retry);
+      window.addEventListener("online", () => location.reload(), { once:true });
+    }
+    try {
+      if (clockReady && window.parent !== window && window.parent.TownWindow) {
+        let start = null;
+        const adapter = window.townWindowAdapter = {
+          revealAt: 0,
+          state: () => adapter.revealAt ? "clock" : "intro"
+        };
+        const canvas = document.getElementById("gameCanvas");
+        canvas.addEventListener("pointerdown", e => {
+          start = e.isPrimary && e.button === 0 ? e : null;
+        });
+        const moved = e => start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10;
+        canvas.addEventListener("pointermove", e => { if (moved(e)) start = null; });
+        canvas.addEventListener("pointercancel", () => { start = null; });
+        canvas.addEventListener("pointerup", e => {
+          if (start && start.pointerId === e.pointerId && !moved(e) && e.timeStamp - start.timeStamp < 550) {
+            adapter.revealAt = Date.now();
+          }
+          start = null;
+        });
+      }
+    } catch (_) { /* Independent embed. */ }
+
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
