@@ -91,18 +91,20 @@
     {
       "id": "by-the-way",
       "path": "works/by-the-way",
-      "status": "candidate",
+      "status": "released",
       "candidateDecision": "2026-11-27 作者指示：By the wayも公開に向けてstagingへの接続を進めてください。",
       "title": "By the Way.",
-      "productionInstruction": "Owner 2026-12-08: 「By the way. Itch 投稿完了！ 湯間庭町の本番環境にも反映をお願いします。」"
+      "productionInstruction": "Owner 2026-12-08: 「By the way. Itch 投稿完了！ 湯間庭町の本番環境にも反映をお願いします。」",
+      "releaseEvidence": "Existing release: SukimaStock/yumaniwa-town#97 merged df516273efee5511dfdeea9f38a9d18614317a17 on 2026-12-08. Retained in SukimaStock/yumaniwa-town-live#1 (53468341cd3d8de34e5a5b88fc28f9cad622f760). No new promotion."
     },
     {
       "id": "ambertime",
       "path": "works/ambertime",
-      "status": "candidate",
+      "status": "released",
       "candidateDecision": "Owner 2026-11-27: Prepare the completed v69 as a Staging release candidate. Production publication requires separate approval.",
       "title": "AmberTime — 時間を育てる蒸留所",
-      "productionInstruction": "Owner 2026-12-11: 「それでは、AmberTimeを本番環境にも反映してください。デバッグモードはなし」"
+      "productionInstruction": "Owner 2026-12-11: 「それでは、AmberTimeを本番環境にも反映してください。デバッグモードはなし」",
+      "releaseEvidence": "Production PR #98 merged 6dd21d88a7c3068231fae50977b19ca859a0b103. GitHub Pages run 48800010650 succeeded on that SHA. 16 live files matched exact production bytes, including the game package, JA/EN discovery pages, artwork, install manifest, town entry and sitemap. Four debug-only URLs returned HTTP 404. Staging source 197324c3372bb3ce1d13e5bc114a452cf993336e. Physical-device and external analytics dashboard checks are unverified."
     }
   ]
 }

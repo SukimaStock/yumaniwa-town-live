@@ -131,7 +131,12 @@
             return moodId || "";
         }
 
+        // Only a fresh visit mounts the cabinet. Preserve the catalogue for
+        // unsupported browsers, load failures and existing browse calls.
+        var cabinetPending = false;
         function enter() {
+            cabinetPending = !!(root.document && root.HTMLDialogElement &&
+                root.HTMLDialogElement.prototype.showModal && root.backToDestinationReturnScene);
             state = createState();
         }
 
@@ -346,6 +351,14 @@
         }
 
         function render() {
+            if (cabinetPending && state.screen === "home") {
+                var cabinetTitle = root.TownLanguage?.current?.() === "en" ? "PATAVISION" : "パタビジョン";
+                return '<dialog data-patavision aria-label="' + cabinetTitle + '" style="margin:0;padding:0;border:0;width:100%;max-width:none;height:100%;max-height:none;background:transparent;overflow:hidden">' +
+                    '<iframe title="' + cabinetTitle + '" allow="autoplay; fullscreen; accelerometer; gyroscope" inert style="border:0;width:100%;height:100%;display:block;visibility:hidden" src="./assets/patavision-20/index.html?v=pv-visits-1#terminal"></iframe>' +
+                    '<div data-pv-wait hidden style="position:absolute;inset:0;place-items:center">' +
+                    '<div class="town-loading-sign"><span role="status"></span>' +
+                    '<button type="button" data-pv-guide></button><button type="button" data-pv-return></button></div></div></dialog>';
+            }
             var data = getRuntimeData();
 
             if (state.screen === "moods") {
@@ -482,6 +495,85 @@
         function bind(container) {
             if (!container) return;
 
+            var panel = container.querySelector && container.querySelector("dialog[data-patavision]");
+            if (panel) {
+                if (panel.open) return;
+                var screen = panel.querySelector("iframe");
+                var waiting = panel.querySelector("[data-pv-wait]");
+                var guide = panel.querySelector("[data-pv-guide]");
+                var back = panel.querySelector("[data-pv-return]");
+                var en = root.TownLanguage?.current?.() === "en";
+                var ready = false, closed = false;
+                waiting.querySelector("span").textContent = en ? "Loading Patavision…" : "パタビジョンを読み込み中…";
+                guide.textContent = en ? "Open exhibit guide" : "展示ガイドを開く";
+                back.textContent = en ? "Back to Leisure Center" : "館内に戻る";
+                [guide, back].forEach(function (button) {
+                    button.style.cssText = "min-height:44px;width:100%;padding:0 8px;font:inherit;color:inherit;background:transparent;border:1px solid;touch-action:manipulation;cursor:pointer";
+                });
+                guide.onclick = function () { if (!ready) closePanel(true); };
+                back.onclick = function () { if (!ready) closePanel(false); };
+                var delay = root.setTimeout(function () {
+                    if (ready || closed) return;
+                    waiting.hidden = false;
+                    waiting.style.display = "grid";
+                    guide.focus({preventScroll:true});
+                }, 900);
+                // The frame can fire load for a 404 or browser error page.
+                screen.onload = function () {
+                    if (ready || closed) return;
+                    var doc = screen.contentDocument;
+                    if (doc?.URL === "about:blank") return;
+                    if (!doc?.getElementById("machine") ||
+                        doc.defaultView.performance.getEntriesByType("navigation")[0]?.responseStatus >= 400) closePanel(true);
+                };
+                screen.onerror = function () { if (!ready) closePanel(true); };
+                var timer = root.setTimeout(function () { closePanel(true); }, 20000);
+                var observer = new root.MutationObserver(function () {
+                    if (!panel.isConnected || container.inert || container.style.display === "none") closePanel(null);
+                });
+                function closePanel(fallback) {
+                    if (closed) return;
+                    closed = true;
+                    root.clearTimeout(delay);
+                    root.clearTimeout(timer);
+                    screen.onload = screen.onerror = null;
+                    root.removeEventListener("message", receive);
+                    observer.disconnect();
+                    cabinetPending = false;
+                    root.patavisionHall?.cover?.(panel,false);
+                    root.patavisionHall?.release();
+                    panel.close();
+                    panel.remove();
+                    if (fallback === true) requestRender();
+                    if (fallback === false) root.backToDestinationReturnScene("leisure_catalog");
+                }
+                function receive(e) {
+                    if (e.origin !== root.location.origin || e.source !== screen.contentWindow) return;
+                    if (e.data === "pv20:opaque") root.patavisionHall?.cover?.(panel,true);
+                    if (e.data === "pv20:peel") root.patavisionHall?.cover?.(panel,false);
+                    if (e.data === "pv20:ready" && !ready && !closed) {
+                        ready = true;
+                        root.clearTimeout(delay);
+                        root.clearTimeout(timer);
+                        waiting.remove();
+                        screen.style.visibility = "visible";
+                        screen.inert = false;
+                        screen.focus();
+                    }
+                    if (e.data === "pv20:exit") closePanel(false);
+                    if (e.data === "pv20:error") closePanel(true);
+                }
+                root.addEventListener("message", receive);
+                observer.observe(container, {childList:true, attributes:true, attributeFilter:["style","inert"]});
+                panel.oncancel = function (e) {
+                    e.preventDefault();
+                    if (ready && screen.contentDocument && typeof screen.contentWindow.turnBack === "function") {
+                        screen.contentWindow.turnBack();
+                    } else closePanel(false);
+                };
+                panel.showModal();
+                return;
+            }
             bindImages(container);
 
             if (container.dataset.workGuideBound === "true") return;

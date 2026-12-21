@@ -129,8 +129,19 @@ const MITER = "MITER";
     return new Vec2(x, y);
   }
 
+  let resizePending = false;
   function resize() {
     const canvas = C.canvas;
+    // The draw loop sleeps during a town pause. Preserve its last bitmap
+    // across rotation and update the input coordinates just before resuming.
+    resizePending = townPaused;
+    if (resizePending) {
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
+        canvas.style.objectFit = "contain";
+        return;
+    }
+    canvas.style.removeProperty("object-fit");
     const previousWidth = C.width;
     const previousHeight = C.height;
 
@@ -748,6 +759,7 @@ function withClip(
   }
 
   function emitTouch(e, state) {
+    if (townPaused) return;
     if (typeof window.touched !== "function") return;
 
     const pos = pointerPos(e);
@@ -828,7 +840,65 @@ function withClip(
     }
   }
 
+  // Only the town window can stop this clock. Standalone and third-party
+  // embeds retain the original frame, tween and pointer handling.
+  let townPaused = false;
+
+  // Suspend the existing graph, preserving its loop positions and mixer.
+  // Only resume a context this page actually interrupted. A manual town
+  // pause survives the foreground event until the player presses Resume.
+  let pageAway = false;
+  let heldAudio = null;
+  C.audioBlocked = () => pageAway || document.hidden || !!heldAudio;
+  function syncAudio() {
+    if (pageAway || document.hidden) {
+      const ctx = window.SSE?.audio?.ctx;
+      if (ctx?.state === "running" && !heldAudio) {
+        heldAudio = ctx;
+        ctx.suspend().catch(() => {});
+      }
+    } else if (heldAudio && !townPaused) {
+      const ctx = heldAudio;
+      heldAudio = null;
+      // A second hide can race a pending resume; recheck once it settles.
+      ctx.resume().then(syncAudio, () => {});
+    }
+  }
+  document.addEventListener("visibilitychange", syncAudio);
+  window.addEventListener("pagehide", () => { pageAway = true; syncAudio(); });
+  window.addEventListener("pageshow", () => { pageAway = false; syncAudio(); });
+
+  function installTownPause() {
+    try {
+      if (window.parent === window || !window.parent.TownWindow) return;
+    } catch (_) { return; }
+    const { scene, playable, release } = C.townScenes;
+    window.townWindowAdapter = {
+      state: () => townPaused ? "pause" : scene(),
+      canPause: () => !townPaused && playable(),
+      pause() {
+        if (townPaused || !playable()) return;
+        release();
+        C.pointers.clear();
+        townPaused = true;
+      },
+      resume() {
+        if (!townPaused) return;
+        // Rebase ElapsedTime as well as DeltaTime, including background time.
+        C.startTime = performance.now() / 1000 - C.elapsedTime;
+        C.lastTime = 0;
+        townPaused = false;
+        syncAudio();
+        if (resizePending) resize();
+      }
+    };
+  }
+
   function frame(now) {
+    if (townPaused) {
+        requestAnimationFrame(frame);
+        return;
+    }
     if (!C.started) {
         return;
     }
@@ -928,6 +998,7 @@ function withClip(
     C.startTime = performance.now() / 1000;
     C.lastTime = 0;
     C.started = true;
+    installTownPause();
 
     if (typeof window.setup === "function") {
       window.setup();

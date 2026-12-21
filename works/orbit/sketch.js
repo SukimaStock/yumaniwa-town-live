@@ -58,7 +58,7 @@
   // swirl is added when shipVel · dir < 0 (moving away from the planet),
   // even though the Lua comment says "when approaching".
   const QUERY = new URLSearchParams(window.location.search);
-  const DEBUG = QUERY.get("debug") === "1";
+  const DEBUG = false;
   const SWIRL_MODE = QUERY.get("swirl") === "approach" ? "approach" : "source";
   // Author-verified control feel (2026-09-17): touch marks the thruster side.
   // The pod is pushed away from the finger; the camera stays locked to the pod,
@@ -439,12 +439,6 @@
     directionStepDeg: Object.freeze([0, 90, 60, 45, 22.5, 0]),
   });
 
-  // Phase 8 / STORY FIRST: each Echo now has a fixed narrative position.
-  // The planet only decides whether an Echo is new; discovery order decides
-  // which memory opens, so the story remains coherent no matter which way
-  // the player drifts through the deterministic atlas.
-  const ECHO_MEMORIES = txValue("echo.memories");
-
   // v2.5 OPEN UNIVERSE: the deterministic atlas once again contains real
   // resource worlds. Authored planets remain as guaranteed landmarks, but they
   // are no longer the only correct route. The player can drift in any direction
@@ -508,21 +502,7 @@
     Object.freeze({ id: 6, x: 11276,  y: -4104, relayTier: 5 }),
   ]);
 
-  // Runtime dialogue now lives in text/<locale>.json. The Japanese file
-  // preserves the current five-stage language recovery exactly; other locales
-  // can author an equivalent recovery curve without changing game logic.
-  const EVE_PHASE_LINES = txValue("eve.phase");
-  const EVE_IDLE_LINES = txValue("eve.idle");
-  const EVE_ASTRA_IDLE_LINES = txValue("eve.astraIdle");
-  const EVE_RESCUE_RETURN_LINES = txValue("eve.rescueReturn");
-  const EVE_LANDING_LINES = txValue("eve.landing");
-  const INCIDENT_LOGS = txValue("incident.logs");
-  const EVE_COLLISION_LINES = txValue("eve.collision");
-  const ECHO_ANALYSIS_LINES = txValue("eve.echoAnalysis");
-  const ECHO_REACTIONS = txValue("eve.echoReactions");
-  const ECHO_RETURN_LINES = txValue("eve.echoReturn");
-  const RESTORE_DEPARTURE_LINES = txValue("eve.restoreDeparture");
-  const CREDITS_LINES = txValue("credits.lines");
+  // Read dialogue at use time so title language changes also reach saved games.
 
   // ------------------------------------------------------------
   // Audio cue routing
@@ -1096,6 +1076,28 @@
   const H = 640;
   const FIXED_DT = 1 / TUNE.fixedHz;
   const TWO_PI = Math.PI * 2;
+
+  // Only at scene level, before any camera or UI transforms. Keep SSE's
+  // 360x640 projection and input while drawing the sky to every visible edge.
+  function skyBounds() {
+    const view = SSE.viewport;
+    return [-view.offsetX / view.scale, -view.offsetY / view.scale,
+      view.screenWidth / view.scale, view.screenHeight / view.scale];
+  }
+
+  function withSky(paint) {
+    const view = SSE.viewport;
+    view.end();
+    pushMatrix();
+    try {
+      translate(view.offsetX, view.offsetY);
+      scale(view.scale);
+      paint(...skyBounds());
+    } finally {
+      popMatrix();
+      view.begin();
+    }
+  }
 
   // ------------------------------------------------------------
   // Small vector helpers (work-specific; Engine stays untouched)
@@ -2482,6 +2484,7 @@
       this.incident.pendingLogTimer = 0;
       this.incident.activeLogIndex = i;
 
+      const INCIDENT_LOGS = txValue("incident.logs");
       const item = Array.isArray(INCIDENT_LOGS) ? INCIDENT_LOGS[i - 1] : null;
       const lineCount = item && Array.isArray(item.lines) ? item.lines.length : 4;
       this.incident.activeLogTimer =
@@ -3047,6 +3050,7 @@
           this.scheduleCredits();
         } else {
           const restoredLevel = Math.floor(Number(this.eve && this.eve.departureLineLevel || 0));
+          const RESTORE_DEPARTURE_LINES = txValue("eve.restoreDeparture");
           const restoredLine = RESTORE_DEPARTURE_LINES[restoredLevel];
           this.eve.departureLineLevel = 0;
           if (restoredLine) this.sayEve(restoredLine, restoredLevel === 5 ? 4.0 : 3.4);
@@ -3233,11 +3237,13 @@
 
     evePhaseLines() {
       const level = clamp(Math.floor((this.base && this.base.level) || 1), 1, 5);
+      const EVE_PHASE_LINES = txValue("eve.phase");
       return EVE_PHASE_LINES[level] || EVE_PHASE_LINES[1];
     }
 
     eveRescueReturnLine() {
       const level = clamp(Math.floor((this.base && this.base.level) || 1), 1, 5);
+      const EVE_RESCUE_RETURN_LINES = txValue("eve.rescueReturn");
       return (
         (EVE_RESCUE_RETURN_LINES && (EVE_RESCUE_RETURN_LINES[level] || EVE_RESCUE_RETURN_LINES[1])) ||
         this.evePhaseLines().short
@@ -3246,12 +3252,14 @@
 
     eveIdleLines(includeAstra = false) {
       const level = clamp(Math.floor((this.base && this.base.level) || 1), 1, 5);
+      const EVE_IDLE_LINES = txValue("eve.idle");
       const baseLines = EVE_IDLE_LINES[level] || EVE_IDLE_LINES[1] || [];
       if (!includeAstra) return baseLines;
 
       // ASTRA has its own tiny vocabulary. Do not mix ordinary cruising chatter
       // into the quiet-world pool: lingering here should create space, not a
       // denser version of normal conversation.
+      const EVE_ASTRA_IDLE_LINES = txValue("eve.astraIdle");
       return (
         (EVE_ASTRA_IDLE_LINES && (EVE_ASTRA_IDLE_LINES[level] || EVE_ASTRA_IDLE_LINES[1])) ||
         []
@@ -3361,6 +3369,7 @@
 
     eveLandingLines(kind) {
       const level = clamp(Math.floor((this.base && this.base.level) || 1), 1, 5);
+      const EVE_LANDING_LINES = txValue("eve.landing");
       const phase = EVE_LANDING_LINES[level] || EVE_LANDING_LINES[1];
       return phase[kind] || null;
     }
@@ -3401,6 +3410,7 @@
       if (this.simTime - Number(this.eve.collisionLastAt ?? -Infinity) < 4.0) return "";
 
       const level = clamp(Math.floor((this.base && this.base.level) || 1), 1, 5);
+      const EVE_COLLISION_LINES = txValue("eve.collision");
       const lines = EVE_COLLISION_LINES[level] || EVE_COLLISION_LINES[1];
       if (!lines.length) return "";
 
@@ -3442,12 +3452,14 @@
       if (![1, 12].includes(index)) return "";
       const level = clamp(Math.floor((this.base && this.base.level) || 1), 1, 5);
       const band = this.echoBand(index);
+      const ECHO_REACTIONS = txValue("eve.echoReactions");
       const rows = ECHO_REACTIONS[level] || ECHO_REACTIONS[1];
       return rows[band] || rows[0] || "";
     }
 
     echoReturnLine() {
       const level = clamp(Math.floor((this.base && this.base.level) || 1), 1, 5);
+      const ECHO_RETURN_LINES = txValue("eve.echoReturn");
       return ECHO_RETURN_LINES[level] || ECHO_RETURN_LINES[1];
     }
 
@@ -3460,6 +3472,7 @@
 
     echoAnalysisLine() {
       const level = clamp(Math.floor((this.base && this.base.level) || 1), 1, 5);
+      const ECHO_ANALYSIS_LINES = txValue("eve.echoAnalysis");
       return ECHO_ANALYSIS_LINES[level] || ECHO_ANALYSIS_LINES[1];
     }
 
@@ -6069,6 +6082,7 @@
       const inHomeReveal = this.rescue && this.rescue.postFadeTimer > 0;
       if (!inPowerLoss && !inHomeReveal) return;
 
+      const [left, bottom, width, height] = skyBounds();
       noStroke();
 
       if (inPowerLoss) {
@@ -6081,27 +6095,27 @@
           // add labels: the remaining strip of the actual game image is the CRT.
           const q0 = clamp(t / Math.max(0.001, collapse), 0, 1);
           const q = 1 - (1 - q0) * (1 - q0);
-          const halfBlack = (H * 0.5) * q;
+          const halfBlack = (height * 0.5) * q;
           fill(0, 0, 0, 255);
-          rect(0, 0, W, halfBlack);
-          rect(0, H - halfBlack, W, halfBlack);
+          rect(left, bottom, width, halfBlack);
+          rect(left, bottom + height - halfBlack, width, halfBlack);
 
-          const slit = Math.max(1, H * (1 - q));
+          const slit = Math.max(1, height * (1 - q));
           const lineA = 70 + 145 * q;
           fill(220, 238, 250, lineA);
-          rect(0, H / 2 - Math.min(1.2, slit * 0.5), W, Math.min(2.4, slit));
+          rect(left, H / 2 - Math.min(1.2, slit * 0.5), width, Math.min(2.4, slit));
           return;
         }
 
         // Once the picture has collapsed, the set is fully dark. A short pale
         // line dies away first, then only black remains until HOME is restored.
         fill(0, 0, 0, 255);
-        rect(0, 0, W, H);
+        rect(left, bottom, width, height);
         if (t < lineEnd) {
           const q = clamp((t - collapse) / Math.max(0.001, RESCUE_CRT_TUNE.lineHoldSec), 0, 1);
           const a = 225 * (1 - q);
           fill(225, 242, 252, a);
-          rect(0, H / 2 - 0.7, W, 1.4);
+          rect(left, H / 2 - 0.7, width, 1.4);
         }
         return;
       }
@@ -6118,7 +6132,7 @@
         a = 255 * (1 - eased);
       }
       fill(0, 0, 0, a);
-      rect(0, 0, W, H);
+      rect(left, bottom, width, height);
     }
 
     drawDataAnalysis() {
@@ -6252,6 +6266,7 @@
 
     drawEchoMemory() {
       if (!this.echoStory || !this.echoStory.active) return;
+      const ECHO_MEMORIES = txValue("echo.memories");
       const item = ECHO_MEMORIES[this.echoStory.index - 1];
       if (!item) return;
       const q = clamp(this.echoStory.timer / Math.max(0.001, ECHO_TUNE.memorySec), 0, 1);
@@ -6323,6 +6338,7 @@
 
     drawIncidentArchive() {
       if (!this.incident || this.incident.activeLogIndex <= 0 || this.incident.activeLogTimer <= 0) return;
+      const INCIDENT_LOGS = txValue("incident.logs");
       const item = Array.isArray(INCIDENT_LOGS)
         ? INCIDENT_LOGS[this.incident.activeLogIndex - 1]
         : null;
@@ -6396,7 +6412,7 @@
 
       noStroke();
       fill(0, 0, 0, 255 * fade);
-      rect(0, 0, W, H);
+      rect(...skyBounds());
 
       if (t >= INCIDENT_TUNE.trueTitleStart && t < INCIDENT_TUNE.trueTitleEnd) {
         const inA = clamp((t - INCIDENT_TUNE.trueTitleStart) / 0.7, 0, 1);
@@ -6428,11 +6444,13 @@
 
     drawCredits() {
       if (!this.credits || !this.credits.active) return;
+      const CREDITS_LINES = txValue("credits.lines");
       if (!Array.isArray(CREDITS_LINES) || CREDITS_LINES.length === 0) return;
 
       // Keep the live universe visible, but dim it like a film ending rather
       // than placing credits on a separate screen. The centre stays clearer;
       // top and bottom fall gradually into a little more black.
+      const [left, bottom, width, height] = skyBounds();
       const bands = 28;
       noStroke();
       for (let i = 0; i < bands; i += 1) {
@@ -6440,7 +6458,7 @@
         const edge = Math.abs(t - 0.5) * 2;
         const alpha = 62 + 58 * Math.pow(edge, 1.6);
         fill(0, 0, 0, alpha);
-        rect(0, (H * i) / bands, W, H / bands + 1);
+        rect(left, bottom + (height * i) / bands, width, height / bands + 1);
       }
 
       const progress = clamp(this.credits.timer / Math.max(0.001, this.credits.duration), 0, 1);
@@ -6480,7 +6498,7 @@
       // the finale no longer adds a separate typographic answer over them.
       noStroke();
       fill(2, 5, 10, 105);
-      rect(0, 0, W, H);
+      rect(...skyBounds());
     }
 
     normalizeSystemLogEntry(entry) {
@@ -7543,6 +7561,8 @@
   // Scenes
   // ------------------------------------------------------------
   let pendingStartMode = "new";
+  let townScene = null;
+  let townPaused = false;
 
   const titleScene = {
     opaque: true,
@@ -7596,6 +7616,7 @@
     },
 
     enter() {
+      townScene = this;
       this.refresh();
       this.time = 0;
       this.meteors = [];
@@ -7664,23 +7685,26 @@
       }
     },
 
-    drawTitleGradient() {
+    drawTitleGradient(x, y, width, height) {
       // Original MenuScene: bgTop(10,14,24) -> bgBottom(3,5,9),
       // rendered in 64 horizontal bands.
       noStroke();
       const bands = 64;
-      const bandH = H / bands;
+      const bandH = height / bands;
       for (let i = 0; i < bands; i += 1) {
         const t = i / (bands - 1);
         const r = 10 + (3 - 10) * t;
         const g = 14 + (5 - 14) * t;
         const b = 24 + (9 - 24) * t;
         fill(r, g, b, 255);
-        rect(0, i * bandH, W, bandH + 1);
+        rect(x, y + i * bandH, width, bandH + 1);
       }
     },
 
-    drawTitleStars() {
+    drawTitleStars(left, bottom) {
+      // Continue the same moving layers, staggering the neighbouring tiles.
+      const cols = Math.ceil(Math.max(0, -left) / W);
+      const rows = Math.ceil(Math.max(0, -bottom) / H);
       noStroke();
       for (let layer = 0; layer < 3; layer += 1) {
         for (const s of this.stars[layer]) {
@@ -7688,6 +7712,18 @@
             16 * Math.sin((this.time * 0.85) + ((s.x + s.y) * 0.01));
           fill(240, 250, 255, alpha);
           ellipse(s.x, s.y, s.size, s.size);
+          for (let col = -cols; col <= cols; col++) {
+            const x = s.x + col * W;
+            if (col && x >= left - 2 && x <= W - left + 2) {
+              ellipse(x, (s.y + col * 239 + cols * H) % H, s.size, s.size);
+            }
+          }
+          for (let row = -rows; row <= rows; row++) {
+            const y = s.y + row * H;
+            if (row && y >= bottom - 2 && y <= H - bottom + 2) {
+              ellipse((s.x + row * 137 + rows * W) % W, y, s.size, s.size);
+            }
+          }
         }
       }
     },
@@ -7721,15 +7757,22 @@
       }
     },
 
-    drawTitleVignette() {
-      // Original uses four 32 px black strips at alpha 90.
-      noStroke();
-      fill(0, 0, 0, 90);
-      const t = 32;
-      rect(0, H - t, W, t);
-      rect(0, 0, W, t);
-      rect(0, 0, t, H);
-      rect(W - t, 0, t, H);
+    drawTitleVignette(x, y, width, height) {
+      // Keep the original edge shade, fading into the stars without a seam.
+      withCanvasContext(ctx => {
+        const shade = (dx, dy) => {
+          const gradient = ctx.createLinearGradient(x, y, x + dx, y + dy);
+          const stop = 32 / (dx || dy);
+          gradient.addColorStop(0, "rgba(0,0,0,0.35)");
+          gradient.addColorStop(stop, "transparent");
+          gradient.addColorStop(1 - stop, "transparent");
+          gradient.addColorStop(1, "rgba(0,0,0,0.35)");
+          ctx.fillStyle = gradient;
+          ctx.fillRect(x, y, width, height);
+        };
+        shade(width, 0);
+        shade(0, height);
+      });
     },
 
     drawButton(rectData, label, pressed = false, primary = false) {
@@ -7755,10 +7798,12 @@
     },
 
     draw() {
-      this.drawTitleGradient();
-      this.drawTitleStars();
-      this.drawMeteors();
-      this.drawTitleVignette();
+      withSky((x, y, width, height) => {
+        this.drawTitleGradient(x, y, width, height);
+        this.drawTitleStars(x, y);
+        this.drawMeteors();
+        this.drawTitleVignette(x, y, width, height);
+      });
 
       // Keep the Web version's title layout. Only the background and buttons
       // borrow from the original Codea menu.
@@ -7806,7 +7851,7 @@
       }
 
       // Quiet title-only locale switch. Saves are shared between languages;
-      // switching simply reloads the text runtime before the game module boots.
+      // switching leaves the current document and its exit adapter in place.
       const locale = (window.OrbitText && OrbitText.locale) || "ja";
       const activeJa = locale === "ja";
       const activeEn = locale === "en";
@@ -7871,12 +7916,12 @@
         this.pressedButton = null;
 
         if (pressed === "lang-ja" && SSE.ui.hit(touch, this.languageJaButton)) {
-          if (OrbitText.locale !== "ja") OrbitText.setLocale("ja");
+          OrbitText.setLocale("ja");
           return true;
         }
 
         if (pressed === "lang-en" && SSE.ui.hit(touch, this.languageEnButton)) {
-          if (OrbitText.locale !== "en") OrbitText.setLocale("en");
+          OrbitText.setLocale("en");
           return true;
         }
 
@@ -7910,6 +7955,7 @@
     handoffMapDelay: 0.08,
 
     enter() {
+      townScene = this;
       const startMode = pendingStartMode;
       if (startMode !== "continue") {
         world.reset();
@@ -7953,6 +7999,7 @@
     },
 
     update(dt) {
+      if (townPaused) return;
       if (this.prologueActive) {
         this.prologueTimer += Math.min(Math.max(Number(dt || 0), 0), 0.1);
         this.updatePrologueCamera();
@@ -7997,7 +8044,7 @@
       }
     },
 
-    drawPrologue() {
+    drawPrologue(left, bottom, width, height) {
       if (!this.prologueActive) return;
       const t = this.prologueTimer;
       const cx = W / 2;
@@ -8006,7 +8053,7 @@
       if (t < PROLOGUE_TUNE.rebootEnd) {
         noStroke();
         fill(0, 0, 0, 255);
-        rect(0, 0, W, H);
+        rect(left, bottom, width, height);
 
         const q = clamp(
           (t - PROLOGUE_TUNE.rebootStart) /
@@ -8030,20 +8077,20 @@
           ? 0
           : clamp((t - openStart) / Math.max(0.001, PROLOGUE_TUNE.openEnd - openStart), 0, 1);
         const q = 1 - Math.pow(1 - q0, 2);
-        const halfOpen = (H * 0.5) * q;
+        const halfOpen = (height * 0.5) * q;
 
         noStroke();
         fill(0, 0, 0, 255);
-        rect(0, cy + halfOpen, W, Math.max(0, H * 0.5 - halfOpen));
-        rect(0, 0, W, Math.max(0, H * 0.5 - halfOpen));
+        rect(left, cy + halfOpen, width, Math.max(0, height * 0.5 - halfOpen));
+        rect(left, bottom, width, Math.max(0, height * 0.5 - halfOpen));
 
         const lineAlpha = isLine ? 230 : 210 * (1 - q);
         if (lineAlpha > 1) {
           noStroke();
           fill(225, 242, 250, lineAlpha);
-          rect(0, cy - 0.75, W, 1.5);
+          rect(left, cy - 0.75, width, 1.5);
           fill(145, 205, 235, lineAlpha * 0.22);
-          rect(0, cy - 3, W, 6);
+          rect(left, cy - 3, width, 6);
         }
         return;
       }
@@ -8055,7 +8102,7 @@
 
         noStroke();
         fill(0, 0, 0, 118 * a);
-        rect(0, 0, W, H);
+        rect(left, bottom, width, height);
 
         const lines = [
           tx("prologue.navigation"),
@@ -8097,7 +8144,7 @@
 
         const scanY = (Math.floor(t * 37) % 9) * (H / 9);
         fill(180, 220, 240, 10 * a);
-        rect(0, scanY, W, 1);
+        rect(left, scanY, width, 1);
         return;
       }
 
@@ -8108,7 +8155,7 @@
 
         noStroke();
         fill(0, 0, 0, 38 * a);
-        rect(0, 0, W, H);
+        rect(left, bottom, width, height);
 
         // The system has already rebooted. Keep the same system face and let
         // placement, size and brightness carry E.V.E.'s first readable presence.
@@ -8179,16 +8226,76 @@
         miniMapAlpha = mapQ * mapQ * (3 - 2 * mapQ);
       }
 
-      world.draw(!this.prologueActive, hudAlpha, miniMapAlpha);
-      this.drawHandoffCue();
-      this.drawPrologue();
+      withSky((...bounds) => {
+        world.draw(!this.prologueActive, hudAlpha, miniMapAlpha);
+        this.drawHandoffCue();
+        this.drawPrologue(...bounds);
+      });
     },
 
     touch(touch) {
-      if (this.prologueActive) return true;
+      if (townPaused || this.prologueActive) return true;
       return world.touch(touch);
     },
   };
+
+  function installTownWindow() {
+    try {
+      if (window.parent === window || !window.parent.TownWindow) return;
+    } catch { return; }
+    function interactive() {
+      const { incident, finale, credits, homeTerminalBoot, homeTerminal } = world;
+      return SSE.app.current() === "drift" && !SSE.app.inputLocked() &&
+        !townScene.prologueActive && townScene.handoffTimer <= 0 &&
+        !world.pressing && !world.restoreRitualActive && !world.homeRestoreLink?.active &&
+        !(world.restoreReveal?.timer > 0) && !homeTerminalBoot?.pending && !homeTerminalBoot?.active &&
+        !homeTerminal?.opening && !homeTerminal?.pressed && !(world.repairInputLock > 0) &&
+        !finale?.active && !finale?.resumePending && !(finale?.homeTerminalDelay > 0) &&
+        !credits?.active && !credits?.pending && !incident?.trueEndingActive &&
+        !(incident?.activeLogTimer > 0 || incident?.pendingLogTimer > 0) &&
+        !(incident?.completionStage > 0 && incident.completionStage < 3) &&
+        !incident?.completionReadPending && !(world.rescue?.postFadeTimer > 0);
+    }
+    function atBase() {
+      return world.mode === "landed" && world.landPlanet?.kind === "base";
+    }
+    function canPause() {
+      return !townPaused && interactive() && (world.mode === "flight" ||
+        (world.mode === "landed" && !atBase()));
+    }
+    window.townWindowAdapter = {
+      state() {
+        if (SSE.app.current() !== "drift") return ["erase", "recover"].includes(townScene?.prompt) ? "play" : "title";
+        if (townPaused) return "pause";
+        if (!atBase() || !interactive() || world.eve.timer > 0 || world.rescue?.pendingReturnLine ||
+            world.resources.fuel < world.resources.fuelMax ||
+            (world.homeTerminal?.visible && world.homeTerminal.mode !== "browse")) return "play";
+        if (world.storageSaveFailed || world.pendingHomeSave) return "menu";
+        return world.homeCheckpoint ? "saved" : "play";
+      },
+      // Docking and departure temporarily lock input but may still carry ore.
+      mustConfirmClose: () => SSE.app.current() === "drift" && !atBase(),
+      canPause,
+      pause() {
+        if (!canPause()) return false;
+        townPaused = true;
+        stopOrbitAmbient(0.12);
+        return true;
+      },
+      resume() { townPaused = false; },
+      async beforeClose() {
+        // A failed departure must retry only the HOME checkpoint, never
+        // persist physical cargo from the live expedition.
+        if (world.storageSaveFailed || world.pendingHomeSave) {
+          return atBase() ? world.saveGame("base-return") : world.saveKnowledge("knowledge");
+        }
+        return true;
+      }
+    };
+  }
+  installTownWindow();
+  // The language pack can finish after the iframe load event.
+  if (window.townWindowAdapter) window.parent.TownWindow.attach?.('orbit');
 
   SSE.createApp({
     id: "orbit-web-v24",

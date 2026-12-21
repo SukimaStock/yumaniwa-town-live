@@ -15,7 +15,10 @@ const cards=[...cardSource.matchAll(/^\s*'([a-z-]+)':\{/gm)].map(m=>m[1]);
 function routeFunctions(base){
  const loc=new URL(base+'works/yumaniwa-tourist-desk/');
  const context=vm.createContext({location:loc,URL,WORK_CARDS:Object.fromEntries(cards.map(id=>[id,{}]))});
- for(const name of ['townUrl','workUrl'])vm.runInContext(html.split('\n').find(l=>l.startsWith('function '+name+'(')),context);
+ const town=html.split('\n').find(l=>l.startsWith('function townUrl('));
+ const work=html.match(/^function workUrl\([^\n]*\{\n[\s\S]*?^\}/m);
+ assert(town && work,'extract both route functions');
+ vm.runInContext(town+'\n'+work[0],context);
  return context;
 }
 test('six diorama districts are actual existing town scene ids; no prototype destination',()=>{

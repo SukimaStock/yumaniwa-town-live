@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <meta name="robots" content="noindex,follow">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#080a10">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -62,15 +63,13 @@
       pointer-events: auto;
     }
   </style>
-
-<meta name="robots" content="noindex,follow">
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
   <div id="ritualHost" aria-hidden="true"></div>
 
   <!-- Locale data is loaded before any game module reads display copy. -->
-  <script src="orbit-text.js?v=2.9.19"></script>
+  <script src="orbit-text.js?v=2.9.20"></script>
 
   <!-- Low-level Codea-compatible canvas runtime -->
   <script src="codea-lite.js?v=2.7.8"></script>
@@ -88,10 +87,16 @@
         document.body.appendChild(script);
       });
 
-      await OrbitText.load();
+      // Town launches directly or through the Patavision frame. Standalone keeps its own preference.
+      let townLanguage;
+      try {
+        const town = window.parent.TownLanguage || window.parent.parent.TownLanguage;
+        townLanguage = town?.current?.();
+      } catch (_) { /* Cross-origin embed */ }
+      await OrbitText.load(townLanguage);
       await loadScript("orbit-sound-config.js?t=" + Date.now());
-      await loadScript("restore-ritual-inline.js?v=2.7.27");
-      await loadScript("sketch.js?v=2.9.35");
+      await loadScript("restore-ritual-inline.js?v=2.7.28");
+      await loadScript("sketch.js?v=2.9.35-window1-viewport38");
       CodeaLite.start("gameCanvas");
     })().catch((error) => {
       console.error("ORBIT bootstrap failed", error);

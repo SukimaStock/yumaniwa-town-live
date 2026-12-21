@@ -180,6 +180,12 @@ colaRollDispatchTouchHandler =
 
 let colaRollFactoryStartupFadeHandler = null;
 
+function syncColaLanguage() {
+    const en = gameState.language === "en";
+    document.documentElement.lang = en ? "en" : "ja";
+    document.getElementById("screen")?.setAttribute("aria-label", en ? "Midnight Cola" : "真夜中コーラ");
+}
+
 function setupCore() {
     rectMode(CORNER);
     ellipseMode(CENTER);
@@ -203,6 +209,16 @@ function setupCore() {
     applyFactoryLineBoardLayout();
     initCapPowerConfig();
     initGameState();
+    // Town launches directly or through the Patavision frame. Standalone keeps its own preference.
+    let townLanguage;
+    try {
+        const town = window.parent.TownLanguage || window.parent.parent.TownLanguage;
+        townLanguage = town?.current?.();
+    } catch (_) { /* Cross-origin embed */ }
+    if (townLanguage === 'ja' || townLanguage === 'en') {
+        gameState.language = townLanguage;
+    }
+    syncColaLanguage();
     updateLayout(true);
     installBottleGarnishTrayPlacement();
 
@@ -52537,6 +52553,7 @@ function colaRollHandleLanguagePlateTouch(
     ) {
         gameState.language =
             nextLanguage;
+        syncColaLanguage();
 
         if (
             typeof colaRollPlayCriticalSound ===
@@ -83432,6 +83449,11 @@ drawColaAmbientBackground =
             phase === "TITLE" ||
             phase ===
                 "TITLE_TRANSITION";
+
+        // Match the surrounding surface to the title's fade into the counter.
+        if (typeof document !== "undefined") {
+            document.body.classList.toggle("cola-counter", phase !== "TITLE");
+        }
 
         if (isTitlePhase) {
             drawColaRollTitleCanvasScene();

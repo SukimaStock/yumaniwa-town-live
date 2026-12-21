@@ -120,8 +120,19 @@ const MITER = "MITER";
     return new Vec2(x, y);
   }
 
+  let resizePending = false;
   function resize() {
     const canvas = C.canvas;
+    // The draw loop sleeps during a town pause. Preserve its last bitmap
+    // across rotation and update the input coordinates just before resuming.
+    resizePending = townPaused;
+    if (resizePending) {
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
+        canvas.style.objectFit = "contain";
+        return;
+    }
+    canvas.style.removeProperty("object-fit");
     const previousWidth = C.width;
     const previousHeight = C.height;
 
@@ -739,6 +750,7 @@ function withClip(
   }
 
   function emitTouch(e, state) {
+    if (townPaused) return;
     if (typeof window.touched !== "function") return;
 
     const pos = pointerPos(e);
@@ -795,7 +807,83 @@ function withClip(
     document.addEventListener("touchmove", prevent, { passive: false });
   }
 
+  // Only the town window can stop this clock. Standalone and third-party
+  // embeds retain the original frame, tween and pointer handling.
+  let townPaused = false;
+
+  // Suspend the existing graph, preserving its loop positions and mixer.
+  // Only resume a context this page actually interrupted. A manual town
+  // pause survives the foreground event until the player presses Resume.
+  let pageAway = false;
+  let heldAudio = null;
+  C.audioBlocked = () => pageAway || document.hidden || !!heldAudio;
+  function syncAudio() {
+    if (pageAway || document.hidden) {
+      const ctx = typeof JD === "undefined" ? null : JD.audioContext;
+      if (ctx?.state === "running" && !heldAudio) {
+        heldAudio = ctx;
+        ctx.suspend().catch(() => {});
+      }
+    } else if (heldAudio && !townPaused) {
+      const ctx = heldAudio;
+      heldAudio = null;
+      // A second hide can race a pending resume; recheck once it settles.
+      ctx.resume().then(syncAudio, () => {});
+    }
+    if (!townPaused && !C.audioBlocked() && typeof jdResumeDeferredSounds === "function") {
+      jdResumeDeferredSounds();
+    }
+  }
+  document.addEventListener("visibilitychange", syncAudio);
+  window.addEventListener("pagehide", () => { pageAway = true; syncAudio(); });
+  window.addEventListener("pageshow", () => { pageAway = false; syncAudio(); });
+
+  function installTownPause() {
+    try {
+      if (window.parent === window || !window.parent.TownWindow) return;
+    } catch (_) { return; }
+    let outside = false;
+    function scene() {
+      const atDoor = JD.state === STATE_TITLE && !(JD.titleExitTimer > 0);
+      if (atDoor !== outside) {
+        outside = atDoor;
+        // Match the exterior wall under the phone's safe insets. On entry
+        // the interior uses the page's usual counter colour.
+        if (atDoor) document.body.style.setProperty("--tw-surface", "rgb(13,28,29)");
+        else document.body.style.removeProperty("--tw-surface");
+      }
+      if (atDoor) return "title";
+      if (JD.state === STATE_RECEIPT && jdReceiptReady()) return "end";
+      return "play";
+    }
+    const playable = () => JD.state === STATE_PLAY;
+    const release = () => jdCancelActiveTouch();
+    window.townWindowAdapter = {
+      state: () => townPaused ? "pause" : scene(),
+      canPause: () => !townPaused && playable(),
+      pause() {
+        if (townPaused || !playable()) return;
+        release();
+        C.pointers.clear();
+        townPaused = true;
+      },
+      resume() {
+        if (!townPaused) return;
+        // Rebase ElapsedTime as well as DeltaTime, including background time.
+        C.startTime = performance.now() / 1000 - C.elapsedTime;
+        C.lastTime = 0;
+        townPaused = false;
+        syncAudio();
+        if (resizePending) resize();
+      }
+    };
+  }
+
   function frame(now) {
+    if (townPaused) {
+        requestAnimationFrame(frame);
+        return;
+    }
     if (!C.started) {
         return;
     }
@@ -861,6 +949,7 @@ function withClip(
     C.startTime = performance.now() / 1000;
     C.lastTime = 0;
     C.started = true;
+    installTownPause();
 
     if (typeof window.setup === "function") {
       window.setup();

@@ -121,21 +121,20 @@ const MITER = "MITER";
   }
 
   function resize() {
+    // CSS fits the fixed 360×640 playfield. Reassigning the canvas size on
+    // rotation clears the current picture, including a paused game.
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    if (townPaused || (C.started && C.dpr === dpr)) return;
+
     const canvas = C.canvas;
     const previousWidth = C.width;
     const previousHeight = C.height;
 
-    C.dpr = Math.max(
-        1,
-        window.devicePixelRatio || 1
-    );
+    C.dpr = dpr;
 
     // ゲーム内部の論理サイズは常に360×640で固定する。
     C.width = 360;
     C.height = 640;
-
-    // 表示サイズはCSS側に任せる。PCでは360×640、
-    // 小さい画面では縦横比を保ったまま縮小される。
 
     canvas.width = Math.floor(
         C.width * C.dpr
@@ -733,6 +732,7 @@ function withClip(
   }
 
   function emitTouch(e, state) {
+    if (townPaused) return;
     if (typeof window.touched !== "function") return;
 
     const pos = pointerPos(e);
@@ -789,7 +789,59 @@ function withClip(
     document.addEventListener("touchmove", prevent, { passive: false });
   }
 
+  // Only the town window can stop this clock. Standalone and third-party
+  // embeds retain the original frame, tween and pointer handling.
+  let townPaused = false;
+  function installTownPause() {
+    try {
+      if (window.parent === window || !window.parent.TownWindow) return;
+    } catch (_) { return; }
+    document.body.classList.add("cola-embedded");
+    function scene() {
+      const g = gameState;
+      if (!g || g.colaHistoryFadeV3 || g.resultRestartTransition?.active) return "play";
+      if (g.phase === "TITLE") return "title";
+      if (g.phase === "BOTTLE_HISTORY") return "menu";
+      if (g.phase === "DELIVERY_COMPLETE") return "end";
+      if (g.phase === "RESULT" && !g.resultFizzTransition?.active &&
+          g.resultReveal?.alpha >= 254 && !g.resultRecord?.captureMode &&
+          !g.resultRecord?.busy && !g.resultRecord?.open) return "end";
+      return "play";
+    }
+    const transitions = new Set(["TITLE", "TITLE_TRANSITION", "RESULT", "DELIVERY_COMPLETE",
+      "BOTTLE_HISTORY", "BOTTLE_HISTORY_DETAIL", "GOAL_ARRIVAL", "GARNISH_REVEAL"]);
+    const playable = () => !!gameState?.phase && !transitions.has(gameState.phase) &&
+      !gameState.colaHistoryFadeV3 && !gameState.resultRestartTransition?.active;
+    function release() {
+      for (const [id, pos] of C.pointers) {
+        window.touched({ ...pos, id, prevX: pos.x, prevY: pos.y, deltaX: 0, deltaY: 0, state: CANCELLED });
+      }
+    }
+    window.townWindowAdapter = {
+      state: () => townPaused ? "pause" : scene(),
+      canPause: () => !townPaused && playable(),
+      pause() {
+        if (townPaused || !playable()) return;
+        release();
+        C.pointers.clear();
+        townPaused = true;
+      },
+      resume() {
+        if (!townPaused) return;
+        // Rebase ElapsedTime as well as DeltaTime, including background time.
+        C.startTime = performance.now() / 1000 - C.elapsedTime;
+        C.lastTime = 0;
+        townPaused = false;
+        resize();
+      }
+    };
+  }
+
   function frame(now) {
+    if (townPaused) {
+        requestAnimationFrame(frame);
+        return;
+    }
     if (!C.started) {
         return;
     }
@@ -855,6 +907,7 @@ function withClip(
     C.startTime = performance.now() / 1000;
     C.lastTime = 0;
     C.started = true;
+    installTownPause();
 
     if (typeof window.setup === "function") {
       window.setup();

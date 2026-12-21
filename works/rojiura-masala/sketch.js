@@ -36,11 +36,7 @@
   const W = 360;
   const H = 640;
 
-  // Distribution audit runs the real game loop without producing audio,
-  // analytics, persistent records, or scene transitions. It is enabled only
-  // through distribution-debug.html / ROJIURA_DISTRIBUTION_TEST.
-  let distributionTestActive = false;
-  let distributionLastResult = null;
+  const distributionTestActive = false;
 
   function playGameSound(name, options = null) {
     if (distributionTestActive) return false;
@@ -70,20 +66,6 @@
     if (!SSE || !SSE.analytics) return false;
     return SSE.analytics.track(name, { language: SSE.i18n.language, ...(props || {}) });
   }
-
-  // Font audit mode:
-  // - open index.html?fontdebug=1
-  // - or open font-debug.html
-  // This mode is intentionally separate from the actual game presentation.
-  const FONT_DEBUG_MODE =
-    (typeof window !== "undefined" && window.ROJIURA_FONT_DEBUG === true)
-    || (typeof window !== "undefined"
-      && new URLSearchParams(window.location.search).get("fontdebug") === "1");
-
-  const RESULT_DEBUG_MODE =
-    (typeof window !== "undefined" && window.ROJIURA_RESULT_DEBUG === true)
-    || (typeof window !== "undefined"
-      && new URLSearchParams(window.location.search).get("resultdebug") === "1");
 
   const COLS = 9;
   const ROWS = 11;
@@ -175,13 +157,6 @@
   const RESULT_ACTION_HIT_PAD_Y = 8;
   const RESULT_SAVE_X = 74;
   const RESULT_SHARE_X = W - 74 - RESULT_ACTION_W;
-
-  // Playtest telemetry stays local to the browser and never changes gameplay.
-  // Finished runs are kept in localStorage so balance can be judged from a
-  // small sample of real sessions before building an automated simulator.
-  const PLAYTEST_STORAGE_KEY = "rojiura-playtest-runs-v2";
-  const PLAYTEST_MAX_RUNS = 200;
-  const PLAYTEST_MILESTONES = [30, 60, 90, 100, 120, 150, 200, 250, 300];
 
   // Late-shift order surges. Normal service stays at three dishes; after the
   // 60-delivery mark, occasional pickups arrive overloaded and the phone has
@@ -721,14 +696,6 @@
     shiftElapsed: 0,
     currentBatchAcceptedSize: NORMAL_BATCH_SIZE,
 
-    // Local playtest-only fields. They are not exposed in the normal HUD.
-    playtestElapsed: 0,
-    playtestMilestones: {},
-    performanceFrameCount: 0,
-    performanceFrameSeconds: 0,
-    performanceSlowFrames: 0,
-    performanceFpsHistogram: new Array(121).fill(0),
-
     // One hidden, discoverable pit stop per accepted batch. The player has to leave the
     // shop before this can arm, so a new batch never reheats itself instantly.
     reheatAvailable: true,
@@ -867,7 +834,10 @@
 
   function syncDocumentLanguage() {
     if (typeof document === "undefined" || !document.documentElement) return;
-    document.documentElement.lang = SSE.i18n.language === "en" ? "en" : "ja";
+    const english = SSE.i18n.language === "en";
+    document.documentElement.lang = english ? "en" : "ja";
+    document.getElementById("gameCanvas")?.setAttribute("aria-label",
+      english ? "Rojiura Masala game screen" : "路地裏マサラ ゲーム画面");
   }
 
   // ----------------------------------------------------------
@@ -1611,12 +1581,6 @@
     model.nightEndReason = null;
     model.shiftElapsed = 0;
     model.currentBatchAcceptedSize = NORMAL_BATCH_SIZE;
-    model.playtestElapsed = 0;
-    model.playtestMilestones = {};
-    model.performanceFrameCount = 0;
-    model.performanceFrameSeconds = 0;
-    model.performanceSlowFrames = 0;
-    model.performanceFpsHistogram = new Array(121).fill(0);
     model.reheatAvailable = true;
     model.reheatDeparted = false;
     model.reheatFxTimer = 0;
@@ -2426,6 +2390,7 @@
   }
 
   function onGameplayKeyDown(event) {
+    if (typeof window !== "undefined" && window.townWindowAdapter?.state() === "pause") return;
     if (keyboardTargetIsEditable(event.target)) return;
 
     const confirmCode = keyboardConfirmCode(event);
@@ -3220,7 +3185,6 @@
         addMasalaCharge(kind);
         extendMasalaRushOnDelivery();
         maybeUnlockDeliveryOrderMode();
-        capturePlaytestMilestone();
         playGameSound(`delivery_${kind}`);
 
         model.deliveryFx = {
@@ -4124,46 +4088,6 @@
     model.aroma = model.aroma.filter((p) => p.age < p.life);
   }
 
-  const PLAYTEST_SLOW_FRAME_SECONDS = 1 / 45;
-
-  function samplePlaytestPerformance(dt) {
-    if (!Number.isFinite(dt) || dt <= 0) return;
-
-    const fps = 1 / dt;
-    const bin = Math.max(1, Math.min(120, Math.round(fps)));
-    model.performanceFrameCount += 1;
-    model.performanceFrameSeconds += dt;
-    model.performanceFpsHistogram[bin] += 1;
-    if (dt > PLAYTEST_SLOW_FRAME_SECONDS) {
-      model.performanceSlowFrames += 1;
-    }
-  }
-
-  function playtestPerformanceSummary() {
-    const frames = Math.max(0, model.performanceFrameCount || 0);
-    const seconds = Math.max(0, model.performanceFrameSeconds || 0);
-    const averageFps = seconds > 0 ? frames / seconds : 0;
-
-    let lowFps10 = 0;
-    if (frames > 0) {
-      const target = Math.max(1, Math.ceil(frames * 0.10));
-      let seen = 0;
-      for (let fps = 1; fps < model.performanceFpsHistogram.length; fps += 1) {
-        seen += model.performanceFpsHistogram[fps] || 0;
-        if (seen >= target) {
-          lowFps10 = fps;
-          break;
-        }
-      }
-    }
-
-    return {
-      averageFps: Math.round(averageFps * 10) / 10,
-      lowFps10,
-      frameDropRate: frames > 0 ? model.performanceSlowFrames / frames : 0,
-    };
-  }
-
   function shiftClockCanAdvance() {
     if (model.attractMode || model.nightOver) return false;
     if (model.deliveryOrderIntro && model.deliveryOrderIntro.active) return false;
@@ -4177,9 +4101,7 @@
   function updateShiftClock(dt) {
     if (!shiftClockCanAdvance()) return;
 
-    samplePlaytestPerformance(dt);
     model.shiftElapsed += dt;
-    model.playtestElapsed += dt;
 
     // Endless service: elapsed time now exists only for atmosphere and local
     // telemetry. The neighbourhood reaches its deepest-night look after the
@@ -4187,58 +4109,6 @@
     // is exhausted.
   }
 
-
-  function updateDistributionTimers(dt) {
-    for (const grain of model.pepper) {
-      grain.spawnAge = (grain.spawnAge ?? PEPPER_SPAWN_SETTLE_DURATION) + dt;
-    }
-    for (const target of model.activeTargets) {
-      if (target.delivered) continue;
-      target.orderAge = (target.orderAge ?? 0) + dt;
-      const launchAt = ORDER_CARD_IN_DURATION + ORDER_CARD_HOLD;
-      if (target.flightAge == null && target.orderAge >= launchAt) target.flightAge = 0;
-      if (target.flightAge != null && !target.markerReady) {
-        target.flightAge += dt;
-        if (target.flightAge >= ORDER_ARROW_FLIGHT_DURATION) {
-          target.markerReady = true;
-          target.markerPopAge = 0;
-        }
-      }
-    }
-  }
-
-  function updateGameForDistribution(dt) {
-    model.time += dt;
-
-    if (model.deliveryOrderIntro && model.deliveryOrderIntro.active) {
-      model.deliveryOrderIntro.age += dt;
-      return;
-    }
-
-    updateShiftClock(dt);
-    updateMasalaRush(dt);
-    updateDoor(dt);
-    updatePickupLeadin(dt);
-
-    const previousGX = model.playerGX;
-    const previousGY = model.playerGY;
-    updateMovement(dt);
-    updateBackdoorUsage(previousGX, previousGY);
-    checkPepperPickup();
-
-    recordPlayerTrail();
-    if (masalaRushActive()) updateRushPartyCats(dt);
-    updateHeatAndScent(dt);
-    checkShopReheat();
-    updateBike(dt);
-
-    tryActivateSecondCat();
-    if (!masalaRushActive()) model.cats.forEach((cat, index) => updateCat(index, cat, dt));
-    updateGarbage(dt);
-    recoverRouteIntegrity();
-    checkDelivery();
-    updateDistributionTimers(dt);
-  }
 
   function updateGame(dt) {
     model.time += dt;
@@ -4718,138 +4588,6 @@
     };
   }
 
-  function playtestSnapshot(deliveries = model.deliveries) {
-    const total = Math.max(0, deliveries);
-    return {
-      deliveries: total,
-      seconds: Math.round(model.playtestElapsed * 10) / 10,
-      nightGauge: model.nightGauge,
-      hotDeliveries: model.hotDeliveries,
-      hotRatio: total > 0 ? model.hotDeliveries / total : 0,
-      masalaRushCount: model.masalaRushCount,
-      masalaCharge: model.masalaCharge,
-      masalaChargeRequired: masalaRushChargeRequired(deliveries),
-      masalaSoftStreakMax: model.masalaSoftStreakMax,
-      pepperHeld: model.pepperHeld,
-      pepperCollected: model.pepperCollected,
-      pepperRushCost: PEPPER_RUSH_COST,
-      pepperActive: model.pepper.length,
-      bikeHits: model.bikeHits,
-      reheatCount: model.reheatCount,
-      bestCombo: model.bestCombo,
-      bulkOrderCount: model.bulkOrderHistory.length,
-      nextBulkOrderAt: model.bulkOrderNextAt,
-      deliveryOrderMode: model.deliveryOrderMode,
-      deliveryOrderUnlockAt: model.deliveryOrderUnlockAt,
-      deliveryOrderDeliveries: model.deliveryOrderDeliveries,
-      deliveryOrderMistakes: model.deliveryOrderMistakes,
-      deliveryOrderPenaltyTotal: model.deliveryOrderPenaltyTotal,
-    };
-  }
-
-  function capturePlaytestMilestone() {
-    if (model.attractMode) return;
-    if (!PLAYTEST_MILESTONES.includes(model.deliveries)) return;
-    const key = String(model.deliveries);
-    if (model.playtestMilestones[key]) return;
-    model.playtestMilestones[key] = playtestSnapshot(model.deliveries);
-  }
-
-  function readPlaytestRuns() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(PLAYTEST_STORAGE_KEY) || "[]");
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function savePlaytestRun(result) {
-    if (model.attractMode) return;
-    try {
-      const runs = readPlaytestRuns();
-      runs.push({
-        recordedAt: new Date().toISOString(),
-        build: typeof window !== "undefined" ? window.ROJIURA_BUILD : null,
-        deliveries: result.deliveries,
-        sales: result.sales,
-        seconds: Math.round(model.playtestElapsed * 10) / 10,
-        ...playtestPerformanceSummary(),
-        devicePixelRatio: typeof window !== "undefined" ? (window.devicePixelRatio || 1) : 1,
-        renderDpr: typeof window !== "undefined" && window.CodeaLite ? window.CodeaLite.state.dpr : 1,
-        frameRateCap: typeof window !== "undefined" && window.CodeaLite ? window.CodeaLite.maxFrameRate : 60,
-        ambientFadeSeconds: AMBIENT_FADE_SECONDS,
-        finishElapsedSeconds: Math.round(model.shiftElapsed * 10) / 10,
-        hotDeliveries: result.hotDeliveries,
-        warmDeliveries: result.warmDeliveries,
-        coolDeliveries: result.coolDeliveries,
-        coldDeliveries: result.coldDeliveries,
-        hotRatio: result.hotRatio,
-        averageHeat: result.averageHeat,
-        masalaRushCount: result.masalaRushCount,
-        masalaSoftStreakMax: model.masalaSoftStreakMax,
-        masalaRushTriggers: model.masalaRushTriggers.map((entry) => ({ ...entry })),
-        rushRule: "soft-streak-plus-pepper-v1",
-        pepperHeld: model.pepperHeld,
-        pepperCollected: model.pepperCollected,
-        pepperSpent: result.pepperSpent,
-        pepperRushCost: PEPPER_RUSH_COST,
-        coolingPerSecond: COLD_HEAT_LOSS_PER_SEC,
-        bulkOrderCount: model.bulkOrderHistory.length,
-        bulkOrderHistory: model.bulkOrderHistory.map((entry) => ({ ...entry })),
-        deliveryOrderUnlockAt: model.deliveryOrderUnlockAt,
-        deliveryOrderDeliveries: model.deliveryOrderDeliveries,
-        deliveryOrderMistakes: model.deliveryOrderMistakes,
-        deliveryOrderPenaltyTotal: model.deliveryOrderPenaltyTotal,
-        deliveryOrderMistakeRate: model.deliveryOrderDeliveries > 0
-          ? model.deliveryOrderMistakes / model.deliveryOrderDeliveries
-          : 0,
-        bikeHits: result.bikeHits,
-        nightGauge: result.nightGauge,
-        reheatCount: result.reheatCount,
-        bestCombo: result.bestCombo,
-        nightSeed: Number.isFinite(result.nightSeed) ? (result.nightSeed >>> 0) : null,
-        backdoorUses: result.backdoorUses,
-        makanaiBase: result.makanaiBase || null,
-        makanaiPrefix: result.makanaiPrefix || null,
-        makanaiTopping: result.makanaiTopping || null,
-        makanaiEggCount: Number(result.makanaiEggCount) || 0,
-        makanaiLarge: !!result.makanaiLarge,
-        makanaiLargeChance: Number(result.makanaiLargeChance) || 0,
-        makanaiPepperSpent: result.makanaiPepperSpent,
-        makanaiPepperLeft: result.makanaiPepperLeft,
-        makanaiPepperRoastedLevel: result.makanaiPepperRoastedLevel,
-        makanaiPepperFreshStyle: result.makanaiPepperFreshStyle || null,
-        makanaiMetrics: result.makanaiMetrics ? { ...result.makanaiMetrics } : null,
-        makanaiWeights: result.makanaiWeights ? { ...result.makanaiWeights } : null,
-        makanaiUnlockedRecipes: Array.isArray(result.makanaiUnlockedRecipes) ? result.makanaiUnlockedRecipes.slice() : [],
-        makanaiRecipeRoll: Number.isFinite(result.makanaiRecipeRoll) ? result.makanaiRecipeRoll : null,
-        makanaiSpecialEligible: !!result.makanaiSpecialEligible,
-        makanaiSpecialChance: Number(result.makanaiSpecialChance) || 0,
-        makanaiSpecialRoll: Number.isFinite(result.makanaiSpecialRoll) ? result.makanaiSpecialRoll : null,
-        makanaiBiryaniStage: Number(result.makanaiBiryaniStage) || 0,
-        endReason: result.endReason || model.nightEndReason || (result.nightGauge <= 0 ? "night-gauge" : "other"),
-        milestones: { ...model.playtestMilestones },
-      });
-      localStorage.setItem(
-        PLAYTEST_STORAGE_KEY,
-        JSON.stringify(runs.slice(-PLAYTEST_MAX_RUNS))
-      );
-    } catch (_) {
-      // Playtest logging must never interrupt a shift or result screen.
-    }
-  }
-
-  if (typeof window !== "undefined") {
-    window.ROJIURA_PLAYTEST = {
-      getRuns: readPlaytestRuns,
-      clear() {
-        localStorage.removeItem(PLAYTEST_STORAGE_KEY);
-      },
-      storageKey: PLAYTEST_STORAGE_KEY,
-    };
-  }
-
   function finishNight() {
     if (model.nightOver) return;
     model.nightOver = true;
@@ -4859,9 +4597,7 @@
     clearKeyboardControlState({ stopSpeed: true });
     model.runSpeed = 0;
 
-    const personal = distributionTestActive
-      ? { rank: 1, nights: 1, priorBest: null, allTimeBest: model.sales, newBest: false, firstRecord: false }
-      : savePersonalNightSales(model.sales);
+    const personal = savePersonalNightSales(model.sales);
     const hotRatio = model.deliveries > 0 ? model.hotDeliveries / model.deliveries : 0;
     const averageHeat = model.deliveries > 0 ? model.heatSum / model.deliveries : 0;
 
@@ -4905,13 +4641,6 @@
 
     Object.assign(result, generateMakanai(result));
 
-    if (distributionTestActive) {
-      distributionLastResult = { ...result };
-      return;
-    }
-
-    savePlaytestRun(result);
-
     trackGameAnalytics("Masala Night End", {
       endReason: result.endReason,
       newBest: result.newBest,
@@ -4921,371 +4650,6 @@
 
 
   // ----------------------------------------------------------
-  // DISTRIBUTION AUDIT — REAL GAME LOOP AUTOPLAY
-  // ----------------------------------------------------------
-  // Debug-only tooling used by distribution-debug.html. Each simulated night
-  // drives the same movement, collision, temperature, order, PEPPER, RUSH,
-  // reheat, bike, cat, garbage, clock and result code as the real game. The
-  // only bypasses are presentation/persistence side effects.
-
-  const DISTRIBUTION_PROFILES = Object.freeze({
-    balanced: {
-      label: "BALANCED",
-      pepperChance: 0.32,
-      reheatThreshold: 58,
-      pauseChance: 0.012,
-      pauseMin: 0.18,
-      pauseMax: 0.55,
-      avoidPepper: false,
-      randomTarget: false,
-      obeyOrder: true,
-      doorPenalty: 3.5,
-      bikeCaution: true,
-    },
-    delivery: {
-      label: "DELIVERY FIRST",
-      pepperChance: 0.05,
-      reheatThreshold: 52,
-      pauseChance: 0.004,
-      pauseMin: 0.10,
-      pauseMax: 0.30,
-      avoidPepper: false,
-      randomTarget: false,
-      obeyOrder: true,
-      doorPenalty: 5.0,
-      bikeCaution: true,
-    },
-    pepper: {
-      label: "PEPPER SEEKER",
-      pepperChance: 1.00,
-      reheatThreshold: 52,
-      pauseChance: 0.008,
-      pauseMin: 0.10,
-      pauseMax: 0.30,
-      avoidPepper: false,
-      randomTarget: false,
-      obeyOrder: true,
-      doorPenalty: 2.0,
-      bikeCaution: true,
-    },
-    avoidPepper: {
-      label: "PEPPER AVOIDER",
-      pepperChance: 0,
-      reheatThreshold: 52,
-      pauseChance: 0.010,
-      pauseMin: 0.10,
-      pauseMax: 0.30,
-      avoidPepper: true,
-      randomTarget: false,
-      obeyOrder: true,
-      doorPenalty: 4.0,
-      bikeCaution: true,
-    },
-    hot: {
-      label: "HOT CAREFUL",
-      pepperChance: 0.22,
-      reheatThreshold: 68,
-      pauseChance: 0.004,
-      pauseMin: 0.10,
-      pauseMax: 0.28,
-      avoidPepper: false,
-      randomTarget: false,
-      obeyOrder: true,
-      doorPenalty: 2.0,
-      bikeCaution: true,
-    },
-    relaxed: {
-      label: "RELAXED",
-      pepperChance: 0.24,
-      reheatThreshold: 46,
-      pauseChance: 0.085,
-      pauseMin: 0.35,
-      pauseMax: 1.20,
-      avoidPepper: false,
-      randomTarget: false,
-      obeyOrder: true,
-      doorPenalty: 2.0,
-      bikeCaution: true,
-    },
-    sloppy: {
-      label: "SLOPPY",
-      pepperChance: 0.18,
-      reheatThreshold: 32,
-      pauseChance: 0.075,
-      pauseMin: 0.20,
-      pauseMax: 0.85,
-      avoidPepper: false,
-      randomTarget: true,
-      obeyOrder: false,
-      doorPenalty: 0,
-      bikeCaution: false,
-    },
-    backdoor: {
-      label: "BACKDOOR USER",
-      pepperChance: 0.20,
-      reheatThreshold: 52,
-      pauseChance: 0.008,
-      pauseMin: 0.10,
-      pauseMax: 0.30,
-      avoidPepper: false,
-      randomTarget: false,
-      obeyOrder: true,
-      doorPenalty: -0.35,
-      bikeCaution: true,
-      waitForDoor: true,
-    },
-  });
-
-  function distributionSeededRandom(seed) {
-    let a = (seed >>> 0) || 1;
-    return function () {
-      a |= 0;
-      a = (a + 0x6D2B79F5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function distributionPepperCells() {
-    const cells = new Set();
-    for (const grain of model.pepper) {
-      cells.add(cellKey(clamp(Math.round(grain.gx), 1, COLS), clamp(Math.round(grain.gy), 1, ROWS)));
-    }
-    return cells;
-  }
-
-  function distributionFindFirstStep(startC, startR, goals, profile) {
-    if (!goals.length) return null;
-
-    const goalKeys = new Set(goals.map((g) => cellKey(g.c, g.r)));
-    const startKey = cellKey(startC, startR);
-    if (goalKeys.has(startKey)) return { c: startC, r: startR };
-
-    const pepperCells = distributionPepperCells();
-    const dist = new Map([[startKey, 0]]);
-    const parent = new Map();
-    const open = [{ c: startC, r: startR, cost: 0 }];
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    let foundKey = null;
-
-    while (open.length) {
-      open.sort((a, b) => a.cost - b.cost);
-      const cur = open.shift();
-      const curKey = cellKey(cur.c, cur.r);
-      if (cur.cost !== dist.get(curKey)) continue;
-
-      if (goalKeys.has(curKey)) {
-        foundKey = curKey;
-        break;
-      }
-
-      for (const [dx, dy] of dirs) {
-        const c = cur.c + dx;
-        const r = cur.r + dy;
-        if (!inGrid(c, r)) continue;
-        if (isFixedBlock(c, r)) continue;
-        if (garbageAt(c, r)) continue;
-
-        const key = cellKey(c, r);
-        let stepCost = 1;
-        if (!masalaRushActive() && catAt(c, r)) stepCost += 3.0;
-        if (c === DOOR_COL && r === DOOR_ROW) {
-          stepCost += Number(profile.doorPenalty) || 0;
-          if (!model.doorOpen) stepCost += profile.waitForDoor ? 0.8 : 2.8;
-          stepCost = Math.max(0.35, stepCost);
-        }
-        if (profile.avoidPepper) {
-          if (pepperCells.has(key)) stepCost += 12;
-          else {
-            for (const pk of pepperCells) {
-              const p = parseCellKey(pk);
-              if (Math.abs(p.c - c) + Math.abs(p.r - r) === 1) {
-                stepCost += 2.5;
-                break;
-              }
-            }
-          }
-        }
-
-        const nextCost = cur.cost + stepCost;
-        if (nextCost >= (dist.get(key) ?? Infinity)) continue;
-        dist.set(key, nextCost);
-        parent.set(key, curKey);
-        open.push({ c, r, cost: nextCost });
-      }
-    }
-
-    if (!foundKey) return null;
-    let cursorKey = foundKey;
-    let previousKey = parent.get(cursorKey);
-    while (previousKey && previousKey !== startKey) {
-      cursorKey = previousKey;
-      previousKey = parent.get(cursorKey);
-    }
-    const step = parseCellKey(cursorKey);
-    return Number.isFinite(step.c) && Number.isFinite(step.r) ? step : null;
-  }
-
-  function distributionLiveTargetGoals(profile, rng) {
-    const live = model.activeTargets.filter((target) => !target.delivered && targetCanBeDelivered(target));
-    if (!live.length) return [];
-
-    if (model.deliveryOrderMode && model.deliveryOrderSequenceEnforced && profile.obeyOrder) {
-      const expected = expectedDeliveryTarget();
-      if (expected && !expected.delivered && targetCanBeDelivered(expected)) {
-        return [{ c: expected.c, r: expected.r }];
-      }
-    }
-
-    if (profile.randomTarget && live.length > 1) {
-      const target = live[Math.floor(rng() * live.length)];
-      return [{ c: target.c, r: target.r }];
-    }
-
-    return live.map((target) => ({ c: target.c, r: target.r }));
-  }
-
-  function distributionPepperGoals() {
-    return model.pepper.map((grain) => ({
-      c: clamp(Math.round(grain.gx), 1, COLS),
-      r: clamp(Math.round(grain.gy), 1, ROWS),
-    }));
-  }
-
-  function distributionSetIntent(profile, state, rng, dt) {
-    if (model.nightOver) return;
-
-    if (model.deliveryOrderIntro && model.deliveryOrderIntro.active) {
-      model.touchActive = false;
-      model.intentX = 0;
-      model.intentY = 0;
-      return;
-    }
-
-    if (model.pickupLeadin) {
-      model.touchActive = false;
-      model.intentX = 0;
-      model.intentY = 0;
-      return;
-    }
-
-    if (state.pauseTimer > 0) {
-      state.pauseTimer = Math.max(0, state.pauseTimer - dt);
-      model.touchActive = false;
-      model.intentX = 0;
-      model.intentY = 0;
-      return;
-    }
-
-    const node = nearNodeForTurn();
-    if (!(node.nearX && node.nearY)) {
-      model.touchActive = model.dirX !== 0 || model.dirY !== 0;
-      return;
-    }
-
-    const c = clamp(node.c, 1, COLS);
-    const r = clamp(node.r, 1, ROWS);
-    const nodeKey = cellKey(c, r);
-
-    // nearNodeForTurn() remains true for several frames while leaving a cell.
-    // Keep the decision already made instead of running a fresh path search on
-    // every one of those frames. Re-plan only after reaching a different node,
-    // or when the current decision is to stand still.
-    if (state.lastControlNode === nodeKey && (model.intentX !== 0 || model.intentY !== 0)) {
-      model.touchActive = true;
-      return;
-    }
-
-    if (state.lastPauseNode !== nodeKey) {
-      state.lastPauseNode = nodeKey;
-      if (rng() < profile.pauseChance) {
-        state.pauseTimer = profile.pauseMin + rng() * (profile.pauseMax - profile.pauseMin);
-        model.touchActive = false;
-        model.intentX = 0;
-        model.intentY = 0;
-        return;
-      }
-    }
-
-    state.lastControlNode = nodeKey;
-    let goals = [];
-
-    if (!model.carrying) {
-      goals = [{ c: 5, r: 1 }];
-    } else if (
-      profile.reheatThreshold > 0
-      && model.reheatAvailable
-      && model.reheatDeparted
-      && model.curryHeat <= profile.reheatThreshold
-    ) {
-      goals = [{ c: 5, r: 1 }];
-    } else {
-      const pepperGoals = model.pepperHeld < PEPPER_RUSH_COST ? distributionPepperGoals() : [];
-      const liveTargets = distributionLiveTargetGoals(profile, rng);
-
-      let seekPepper = false;
-      if (pepperGoals.length && profile.pepperChance > 0) {
-        if (profile.pepperChance >= 1) {
-          seekPepper = true;
-        } else {
-          // Re-roll only at lane nodes. This approximates a player noticing a
-          // nearby ingredient and deciding whether the detour feels worth it.
-          seekPepper = rng() < profile.pepperChance;
-        }
-      }
-      goals = seekPepper ? pepperGoals : liveTargets;
-    }
-
-    if (!goals.length) {
-      model.touchActive = false;
-      model.intentX = 0;
-      model.intentY = 0;
-      return;
-    }
-
-    const next = distributionFindFirstStep(c, r, goals, profile);
-    if (!next) {
-      model.touchActive = false;
-      model.intentX = 0;
-      model.intentY = 0;
-      model.runSpeed = Math.min(model.runSpeed, MAX_RUN_SPEED * 0.25);
-      return;
-    }
-
-    const dx = next.c - c;
-    const dy = next.r - r;
-
-    // Careful profiles respect the bicycle as a moving hazard instead of
-    // blindly pathfinding through the crossing. Wait one intersection away
-    // while the visible bike is close to the intended crossing column.
-    if (
-      profile.bikeCaution
-      && model.bikePhase === "ride"
-      && next.r === BIKE_ROW
-      && r !== BIKE_ROW
-      && Math.abs(model.bikeGX - c) < 2.35
-    ) {
-      state.lastControlNode = "";
-      model.touchActive = false;
-      model.intentX = 0;
-      model.intentY = 0;
-      model.runSpeed = Math.max(0, model.runSpeed - RELEASE_DECEL * dt);
-      return;
-    }
-
-    if (dx === 0 && dy === 0) {
-      model.touchActive = false;
-      model.intentX = 0;
-      model.intentY = 0;
-      return;
-    }
-
-    model.touchActive = true;
-    model.intentX = Math.sign(dx);
-    model.intentY = Math.sign(dy);
-  }
-
   function dismissDeliveryOrderIntro() {
     if (!model.deliveryOrderIntro || !model.deliveryOrderIntro.active) return;
     if (model.deliveryOrderIntro.age < DELIVERY_ORDER_INTRO_MIN_TAP_TIME) return;
@@ -5297,176 +4661,6 @@
     if (startPickupAfter) beginPickupLeadin({ skipOrderIntro: true });
   }
 
-  function distributionCompactResult(result, profileId, seed, steps, failed = false) {
-    return {
-      profile: profileId,
-      seed: seed >>> 0,
-      failed: !!failed,
-      steps,
-      deliveries: result ? result.deliveries : model.deliveries,
-      sales: result ? result.sales : model.sales,
-      hotDeliveries: result ? result.hotDeliveries : model.hotDeliveries,
-      warmDeliveries: result ? result.warmDeliveries : model.warmDeliveries,
-      coolDeliveries: result ? result.coolDeliveries : model.coolDeliveries,
-      coldDeliveries: result ? result.coldDeliveries : model.coldDeliveries,
-      hotRatio: result ? result.hotRatio : (model.deliveries ? model.hotDeliveries / model.deliveries : 0),
-      averageHeat: result ? result.averageHeat : (model.deliveries ? model.heatSum / model.deliveries : 0),
-      masalaRushCount: result ? result.masalaRushCount : model.masalaRushCount,
-      pepperCollected: result ? result.pepperCollected : model.pepperCollected,
-      pepperSpent: result ? result.pepperSpent : model.masalaRushTriggers.reduce((sum, entry) => sum + (Number(entry.pepperSpent) || 0), 0),
-      pepperHeld: result ? result.pepperHeld : model.pepperHeld,
-      bikeHits: result ? result.bikeHits : model.bikeHits,
-      backdoorUses: result ? result.backdoorUses : model.backdoorUses,
-      reheatCount: result ? result.reheatCount : model.reheatCount,
-      deliveryOrderMistakes: result ? result.deliveryOrderMistakes : model.deliveryOrderMistakes,
-      nightGauge: result ? result.nightGauge : model.nightGauge,
-      endReason: result ? result.endReason : (model.nightEndReason || "timeout"),
-      finishElapsedSeconds: result ? result.finishElapsedSeconds : Math.round(model.shiftElapsed * 10) / 10,
-      makanai: result ? result.makanai : null,
-      makanaiBase: result ? result.makanaiBase : null,
-      makanaiPrefix: result ? result.makanaiPrefix : null,
-      makanaiTopping: result ? result.makanaiTopping : null,
-      makanaiEggCount: result ? (Number(result.makanaiEggCount) || 0) : 0,
-      makanaiLarge: result ? !!result.makanaiLarge : false,
-      makanaiPepperRoastedLevel: result ? result.makanaiPepperRoastedLevel : 0,
-      makanaiPepperFreshStyle: result ? result.makanaiPepperFreshStyle : null,
-      makanaiSpecialEligible: result ? !!result.makanaiSpecialEligible : false,
-      makanaiSpecialChance: result ? result.makanaiSpecialChance : 0,
-      makanaiSpecialRoll: result ? result.makanaiSpecialRoll : null,
-      makanaiBiryaniStage: result ? result.makanaiBiryaniStage : 0,
-      debugGX: failed ? Number(model.playerGX.toFixed(3)) : null,
-      debugGY: failed ? Number(model.playerGY.toFixed(3)) : null,
-      debugCarrying: failed ? !!model.carrying : null,
-      debugDishesLeft: failed ? model.dishesLeft : null,
-      debugLiveTargets: failed ? model.activeTargets.filter((target) => !target.delivered).length : null,
-    };
-  }
-
-  function runDistributionNight(profileId = "balanced", seed = 1, options = {}) {
-    const profile = DISTRIBUTION_PROFILES[profileId] || DISTRIBUTION_PROFILES.balanced;
-    const dt = clamp(Number(options.dt) || 0.06, 1 / 120, 0.10);
-    const maxSteps = Math.max(1000, Math.floor(Number(options.maxSteps) || 24000));
-    const originalRandom = Math.random;
-    const rng = distributionSeededRandom(seed);
-    const state = {
-      pauseTimer: 0,
-      lastPauseNode: "",
-      lastControlNode: "",
-      stuckTimer: 0,
-      lastGX: 5,
-      lastGY: 1,
-    };
-
-    distributionTestActive = true;
-    distributionLastResult = null;
-    Math.random = rng;
-
-    try {
-      resetSession();
-      model.attractMode = false;
-      model.nightSeed = seed >>> 0;
-      model.bestSales = 0;
-      model.sessionPriorBestSales = 0;
-
-      let steps = 0;
-      while (!model.nightOver && steps < maxSteps) {
-        distributionSetIntent(profile, state, rng, dt);
-        updateGameForDistribution(dt);
-        dismissDeliveryOrderIntro();
-
-        const moved = Math.hypot(model.playerGX - state.lastGX, model.playerGY - state.lastGY);
-        if (model.touchActive && moved < 0.0005) state.stuckTimer += dt;
-        else state.stuckTimer = 0;
-        if (state.stuckTimer >= 0.42) {
-          // Dynamic cats, rubbish and the timed door can invalidate a route
-          // after the courier already left an intersection. A human can back
-          // away; the audit bot returns to the safe side of that lane segment
-          // and replans instead of hammering the obstacle forever.
-          const oldDirX = model.dirX;
-          const oldDirY = model.dirY;
-          if (oldDirX > 0) model.playerGX = Math.floor(model.playerGX + 0.00001);
-          else if (oldDirX < 0) model.playerGX = Math.ceil(model.playerGX - 0.00001);
-          else model.playerGX = Math.round(model.playerGX);
-          if (oldDirY > 0) model.playerGY = Math.floor(model.playerGY + 0.00001);
-          else if (oldDirY < 0) model.playerGY = Math.ceil(model.playerGY - 0.00001);
-          else model.playerGY = Math.round(model.playerGY);
-          model.playerGX = clamp(model.playerGX, 1, COLS);
-          model.playerGY = clamp(model.playerGY, 1, ROWS);
-          model.dirX = 0;
-          model.dirY = 0;
-          state.lastControlNode = "";
-          model.touchActive = false;
-          model.intentX = 0;
-          model.intentY = 0;
-          model.runSpeed = 0;
-          state.stuckTimer = 0;
-        }
-        state.lastGX = model.playerGX;
-        state.lastGY = model.playerGY;
-        steps += 1;
-      }
-
-      return distributionCompactResult(
-        distributionLastResult,
-        profileId,
-        seed,
-        steps,
-        !model.nightOver
-      );
-    } finally {
-      Math.random = originalRandom;
-      distributionTestActive = false;
-    }
-  }
-
-  function distributionSyntheticResult(seed) {
-    const rng = distributionSeededRandom(seed);
-    const deliveries = 8 + Math.floor(rng() * 313);
-    const hotRatio = rng();
-    const coldRatio = Math.min(0.42, rng() * (1 - hotRatio) * 0.65);
-    const hotDeliveries = Math.floor(deliveries * hotRatio);
-    const coldDeliveries = Math.floor(deliveries * coldRatio);
-    const remainder = Math.max(0, deliveries - hotDeliveries - coldDeliveries);
-    const warmDeliveries = Math.floor(remainder * (0.35 + rng() * 0.45));
-    const coolDeliveries = Math.max(0, remainder - warmDeliveries);
-    const rushes = Math.floor(rng() * 16);
-    const pepperHeld = Math.floor(rng() * PEPPER_RUSH_COST);
-
-    const result = {
-      sales: deliveries * DELIVERY_SALE_PRICE,
-      deliveries,
-      hotDeliveries,
-      warmDeliveries,
-      coolDeliveries,
-      coldDeliveries,
-      masalaRushCount: rushes,
-      pepperSpent: rushes * PEPPER_RUSH_COST,
-      pepperHeld,
-      bikeHits: Math.floor(rng() * Math.max(2, deliveries * 0.16)),
-      backdoorUses: Math.floor(rng() * Math.max(2, deliveries * 0.13)),
-      reheatCount: Math.floor(rng() * Math.max(2, deliveries * 0.08)),
-      nightSeed: seed >>> 0,
-      newBest: rng() < 0.08,
-      endReason: "night-gauge",
-    };
-    Object.assign(result, generateMakanai(result));
-    return distributionCompactResult(result, "generator", seed, 0, false);
-  }
-
-  if (typeof window !== "undefined") {
-    window.ROJIURA_DISTRIBUTION_TEST = {
-      build: ROJIURA_BUILD,
-      profiles: Object.fromEntries(
-        Object.entries(DISTRIBUTION_PROFILES).map(([id, profile]) => [id, profile.label])
-      ),
-      runNight: runDistributionNight,
-      generateOnly(seed = 1) {
-        return distributionSyntheticResult(seed);
-      },
-    };
-  }
-
-  // ----------------------------------------------------------
   // DRAW — COLORS
   // ----------------------------------------------------------
 
@@ -5676,13 +4870,13 @@
   // DRAW — WORLD
   // ----------------------------------------------------------
 
-  function drawWorldContinuation() {
+  function drawWorldContinuation(extraX, extraY) {
     // The playable grid is only the current alley section, not the edge of the
     // town. The world surface continues farther north than the collision grid
     // so scenery above row 11 can live in the same camera/world coordinates.
-    const bleedX = CELL * 2;
-    const bleedBottom = CELL * 2;
-    const bleedTop = CELL * 3;
+    const bleedX = CELL * 2 + extraX;
+    const bleedBottom = CELL * 2 + extraY;
+    const bleedTop = CELL * 3 + extraY;
     const left = BOARD_X - bleedX;
     const bottom = BOARD_Y - bleedBottom;
     const width = BOARD_W + bleedX * 2;
@@ -8015,150 +7209,6 @@
   }
 
   // ----------------------------------------------------------
-  // FONT DEBUG / GLYPH AUDIT
-  // ----------------------------------------------------------
-  // The little system-font label under each cell exists ONLY in this debug
-  // scene. It is a reference label so malformed custom glyphs can be identified
-  // unambiguously; normal game scenes continue to use the custom pixel font only.
-  const FONT_DEBUG_PAGES = [
-    {
-      title: "USER REVISED",
-      chars: Array.from("オキシヌメルャエケソチヘ"),
-    },
-    {
-      title: "KATAKANA",
-      chars: Array.from(
-        "アイウエオ" +
-        "カキクケコ" +
-        "サシスセソ" +
-        "タチツテト" +
-        "ナニヌネノ" +
-        "ハヒフヘホ" +
-        "マミムメモ" +
-        "ヤユヨ" +
-        "ラリルレロ" +
-        "ワヲン" +
-        "ァィゥェォャュョッー"
-      ),
-    },
-    {
-      title: "DAKUTEN / MARKS",
-      chars: Array.from(
-        "ガギグゲゴ" +
-        "ザジズゼゾ" +
-        "ダヂヅデド" +
-        "バビブベボ" +
-        "パピプペポ" +
-        "ヴ" +
-        "・！？ー×+-/¥.,:'?"
-      ),
-    },
-    {
-      title: "LATIN / NUMBERS",
-      chars: Array.from(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
-        "0123456789" +
-        "!?+-/×¥.,:'"
-      ),
-    },
-  ];
-
-  function drawFontDebugCell(ch, x, y, cellW, cellH) {
-    const glyph = pixelFontGlyph(ch);
-    const pixel = 3.15;
-    const glyphH = glyph.rows.length * pixel;
-    const glyphY = y - glyphH * 0.5 + 5;
-
-    noFill();
-    stroke(...rgba(C.buildingTop, 42));
-    strokeWidth(1);
-    rect(x - cellW * 0.5 + 2, y - cellH * 0.5 + 2, cellW - 4, cellH - 4);
-    noStroke();
-
-    drawPixelText(ch, x, glyphY, C.cream, 1, pixel, "center", 1);
-
-    // Debug-only intended-character label.
-    textAlign(CENTER);
-    fontSize(9);
-    fill(...rgba(C.buildingTop, 225));
-    text(ch, x, y - cellH * 0.5 + 8);
-  }
-
-  function drawFontDebugPage(pageIndex) {
-    background(...C.night);
-
-    const page = FONT_DEBUG_PAGES[pageIndex];
-    const cols = 8;
-    const marginX = 12;
-    const cellW = (W - marginX * 2) / cols;
-    const cellH = 57;
-    const firstY = H - 96;
-
-    drawPixelText(
-      `FONT DEBUG ${pageIndex + 1}/${FONT_DEBUG_PAGES.length}`,
-      W * 0.5,
-      H - 37,
-      C.cream,
-      0.95,
-      1.25,
-      "center",
-      1
-    );
-
-    // Debug-only plain label: remains readable even if the custom Latin font is broken.
-    textAlign(CENTER);
-    fontSize(11);
-    fill(...rgba(C.buildingTop, 220));
-    text(page.title, W * 0.5, H - 62);
-
-    page.chars.forEach((ch, index) => {
-      const col = index % cols;
-      const row = Math.floor(index / cols);
-      const x = marginX + cellW * (col + 0.5);
-      const y = firstY - row * cellH;
-      drawFontDebugCell(ch, x, y, cellW, cellH);
-    });
-
-    textAlign(LEFT);
-    fontSize(9);
-    fill(...rgba(C.buildingTop, 185));
-    text("← PREV", 12, 18);
-
-    textAlign(RIGHT);
-    text("NEXT →", W - 12, 18);
-
-    textAlign(CENTER);
-    fill(...rgba(C.buildingTop, 145));
-    text("画面左半分 / 右半分をタップ", W * 0.5, 36);
-  }
-
-  const fontDebugScene = {
-    opaque: true,
-    page: 0,
-
-    enter() {
-      this.page = 0;
-    },
-
-    update() {},
-
-    draw() {
-      drawFontDebugPage(this.page);
-    },
-
-    touch(touch) {
-      if (touch.state !== ENDED) return true;
-
-      if (touch.x < W * 0.5) {
-        this.page = (this.page - 1 + FONT_DEBUG_PAGES.length) % FONT_DEBUG_PAGES.length;
-      } else {
-        this.page = (this.page + 1) % FONT_DEBUG_PAGES.length;
-      }
-      return true;
-    },
-  };
-
-
   function drawDeliveryFx() {
     if (model.attractMode) return;
     const fx = model.deliveryFx;
@@ -8271,14 +7321,47 @@
     drawPepperPickupFx();
   }
 
-  function drawWorld(viewOverride = null) {
-    beginWorldCamera(viewOverride);
+  // Only scenery can extend beyond the 360 × 640 playfield. Keep the same
+  // camera for the old alley and the extra wall, even during a delivery zoom.
+  function drawAlleyBackdrop(viewOverride) {
+    const view = SSE.viewport;
+    const marginX = view.offsetX / view.scale;
+    const marginY = view.offsetY / view.scale;
+    const extraX = marginX / model.cameraZoom;
+    const extraY = marginY / model.cameraZoom;
+    view.end();
+    pushMatrix();
+    translate(view.offsetX, view.offsetY);
+    scale(view.scale);
+    try {
+      beginWorldCamera(viewOverride);
+      try {
+        drawWorldContinuation(extraX, extraY);
+        drawUpperResidentialWorld(extraY);
+        drawSideAlleyWorld();
+      } finally {
+        endWorldCamera();
+      }
+      // The playable scene darkens in two passes. Give its surroundings
+      // the same light without tinting the moving objects a second time.
+      withCanvasContext((ctx) => {
+        ctx.beginPath();
+        ctx.rect(-marginX, -marginY, W + 2 * marginX, H + 2 * marginY);
+        ctx.rect(0, 0, W, H);
+        ctx.clip("evenodd");
+        drawNightTownShade();
+        drawNightWorldVeil();
+        if (viewOverride) drawTitleWash(marginX, marginY);
+      });
+    } finally {
+      popMatrix();
+      view.begin();
+    }
+  }
 
-    // Draw scenery beyond the collision grid first. When the camera gives an
-    // edge marker breathing room, the alley now appears to continue offscreen.
-    drawWorldContinuation();
-    drawUpperResidentialWorld();
-    drawSideAlleyWorld();
+  function drawWorld(viewOverride = null) {
+    drawAlleyBackdrop(viewOverride);
+    beginWorldCamera(viewOverride);
 
     for (let r = 1; r <= ROWS; r += 1) {
       for (let c = 1; c <= COLS; c += 1) {
@@ -8722,6 +7805,12 @@
     }
   }
 
+  function drawTitleWash(marginX = 0, marginY = 0) {
+    noStroke();
+    fill(18, 14, 12, 20);
+    rect(-marginX, -marginY, W + 2 * marginX, H + 2 * marginY);
+  }
+
   function drawTitleDemo(age) {
     background(...C.night);
 
@@ -8729,10 +7818,7 @@
     drawWorld({ x: W * 0.5, y: H * 0.5 });
 
     // Slight wash keeps the demo atmospheric without hiding moving details.
-    noStroke();
-    fill(18, 14, 12, 20);
-    rect(0, 0, W, H);
-
+    drawTitleWash();
     drawTitleOverlay(age);
     drawTitleSoundToggle();
     drawTitleLanguageToggle();
@@ -8807,13 +7893,13 @@
     rect(x - 1, y - 2, w + 2, 2);
   }
 
-  function drawUpperResidentialWorld() {
+  function drawUpperResidentialWorld(extraY) {
     // The north edge is not another walkable grid row. It is the face of a
     // residential block that continues upward beyond the camera. This keeps
     // the extension in the same world/camera while making the non-playable
     // boundary visually architectural rather than an invisible wall.
     const wallBottom = BOARD_TOP - 3;
-    const wallTop = BOARD_TOP + TOP_RESIDENTIAL_WALL_HEIGHT;
+    const wallTop = BOARD_TOP + TOP_RESIDENTIAL_WALL_HEIGHT + extraY;
     const wallLeft = BOARD_X - CELL * 1.55;
     const wallRight = BOARD_X + BOARD_W + CELL * 1.55;
     const wallW = wallRight - wallLeft;
@@ -8887,6 +7973,12 @@
     // outside the camera.
     drawUpperResidentialWindowWorld(BOARD_X + CELL * 2.95, wallBottom + 65, true, true, "north-10");
     drawUpperResidentialWindowWorld(BOARD_X + CELL * 5.95, wallBottom + 65, false, true, "north-11");
+
+    for (let y = wallBottom + 93; y < wallTop; y += 28) {
+      drawUpperResidentialWindowWorld(BOARD_X + CELL * 1.10, y, false, true);
+      drawUpperResidentialWindowWorld(BOARD_X + CELL * 4.25, y, true);
+      drawUpperResidentialWindowWorld(BOARD_X + CELL * 7.15, y, false);
+    }
 
     // Laundry remains, but the very thin upper pipes were removed because they
     // read like stray 1px guide lines above the houses.
@@ -11548,263 +10640,6 @@
     },
   };
 
-  const RESULT_DEBUG_PRESETS = [
-    {
-      debugLabel: "ダル / ヤサシメ",
-      sales: 18000, deliveries: 15, bestCombo: 4, masalaRushCount: 0,
-      pepperHeld: 0, pepperSpent: 0, reheatCount: 0, backdoorUses: 0,
-      nightSeed: 21001, hotDeliveries: 5, warmDeliveries: 4, coolDeliveries: 3,
-      coldDeliveries: 3, bikeHits: 0, averageHeat: 52, nightGauge: 0,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 2,
-      rank: 4, nights: 7, bestSales: 61200, newBest: false, firstRecord: false,
-      debugForce: { base: "dal", prefix: "cold", topping: null, roastedLevel: 0, freshStyle: null },
-    },
-    {
-      debugLabel: "チャナ / ヨフケ / オオモリ",
-      sales: 90000, deliveries: 75, bestCombo: 21, masalaRushCount: 1,
-      pepperHeld: 0, pepperSpent: 9, reheatCount: 2, backdoorUses: 3,
-      nightSeed: 21002, hotDeliveries: 61, warmDeliveries: 10, coolDeliveries: 4,
-      coldDeliveries: 0, bikeHits: 1, averageHeat: 80, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 6,
-      rank: 2, nights: 10, bestSales: 108000, newBest: false, firstRecord: false,
-      debugForce: { base: "chana", prefix: "deliveries", topping: "large", roastedLevel: 1, freshStyle: null },
-    },
-    {
-      debugLabel: "キーマ / ドタバタ / タマゴ",
-      sales: 45600, deliveries: 38, bestCombo: 8, masalaRushCount: 1,
-      pepperHeld: 0, pepperSpent: 9, reheatCount: 1, backdoorUses: 2,
-      nightSeed: 21003, hotDeliveries: 23, warmDeliveries: 8, coolDeliveries: 5,
-      coldDeliveries: 2, bikeHits: 7, averageHeat: 67, nightGauge: 0,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 4,
-      rank: 3, nights: 8, bestSales: 61200, newBest: false, firstRecord: false,
-      debugForce: { base: "keema", prefix: "bike", topping: "egg", roastedLevel: 1, freshStyle: null },
-    },
-    {
-      debugLabel: "チキン / アツアツ",
-      sales: 64800, deliveries: 54, bestCombo: 24, masalaRushCount: 2,
-      pepperHeld: 0, pepperSpent: 18, reheatCount: 1, backdoorUses: 2,
-      nightSeed: 21004, hotDeliveries: 50, warmDeliveries: 4, coolDeliveries: 0,
-      coldDeliveries: 0, bikeHits: 0, averageHeat: 88, nightGauge: 2,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 5,
-      rank: 1, nights: 12, bestSales: 64800, newBest: true, firstRecord: false,
-      debugForce: { base: "chicken", prefix: "hot", topping: null, roastedLevel: 2, freshStyle: null },
-    },
-    {
-      debugLabel: "サグ / ウラミチノ",
-      sales: 60000, deliveries: 50, bestCombo: 15, masalaRushCount: 1,
-      pepperHeld: 0, pepperSpent: 9, reheatCount: 2, backdoorUses: 11,
-      nightSeed: 21005, hotDeliveries: 35, warmDeliveries: 11, coolDeliveries: 3,
-      coldDeliveries: 1, bikeHits: 1, averageHeat: 73, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 5,
-      rank: 2, nights: 9, bestSales: 72000, newBest: false, firstRecord: false,
-      debugForce: { base: "saag", prefix: "backdoor", topping: null, roastedLevel: 1, freshStyle: null },
-    },
-    {
-      debugLabel: "アルゴビ / 再加熱多め",
-      sales: 50400, deliveries: 42, bestCombo: 10, masalaRushCount: 0,
-      pepperHeld: 4, pepperSpent: 0, reheatCount: 7, backdoorUses: 2,
-      nightSeed: 21006, hotDeliveries: 24, warmDeliveries: 13, coolDeliveries: 4,
-      coldDeliveries: 1, bikeHits: 1, averageHeat: 70, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 5,
-      rank: 3, nights: 6, bestSales: 61200, newBest: false, firstRecord: false,
-      debugForce: { base: "aloo-gobi", prefix: null, topping: null, roastedLevel: 0, freshStyle: "whole" },
-    },
-    {
-      debugLabel: "ビリヤニ / ヨフケ / NEW",
-      sales: 130800, deliveries: 109, bestCombo: 31, masalaRushCount: 3,
-      pepperHeld: 0, pepperSpent: 27, reheatCount: 3, backdoorUses: 5,
-      nightSeed: 21007, hotDeliveries: 84, warmDeliveries: 18, coolDeliveries: 6,
-      coldDeliveries: 1, bikeHits: 2, averageHeat: 79, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 6,
-      rank: 1, nights: 18, bestSales: 130800, newBest: true, firstRecord: false,
-      debugForce: { base: "biryani", prefix: "deliveries", topping: "large", roastedLevel: 2, freshStyle: null },
-    },
-    {
-      debugLabel: "店長特別 / 長時間",
-      sales: 124800, deliveries: 104, bestCombo: 28, masalaRushCount: 4,
-      pepperHeld: 0, pepperSpent: 36, reheatCount: 6, backdoorUses: 12,
-      nightSeed: 21008, hotDeliveries: 79, warmDeliveries: 17, coolDeliveries: 6,
-      coldDeliveries: 2, bikeHits: 4, averageHeat: 78, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 6,
-      rank: 1, nights: 14, bestSales: 124800, newBest: true, firstRecord: false,
-      debugForce: { base: "special-masala", prefix: null, topping: null, roastedLevel: 2, freshStyle: null },
-    },
-    {
-      debugLabel: "唐辛子使用 / 使い切り",
-      sales: 72000, deliveries: 60, bestCombo: 20, masalaRushCount: 2,
-      pepperHeld: 0, pepperSpent: 18, reheatCount: 2, backdoorUses: 4,
-      nightSeed: 21009, hotDeliveries: 45, warmDeliveries: 11, coolDeliveries: 3,
-      coldDeliveries: 1, bikeHits: 2, averageHeat: 76, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 6,
-      rank: 2, nights: 11, bestSales: 84000, newBest: false, firstRecord: false,
-      debugForce: { base: "chicken", prefix: "rush", topping: null, roastedLevel: 1, freshStyle: null },
-    },
-    {
-      debugLabel: "唐辛子使用 / 余り1本",
-      sales: 75600, deliveries: 63, bestCombo: 19, masalaRushCount: 2,
-      pepperHeld: 3, pepperSpent: 18, reheatCount: 2, backdoorUses: 3,
-      nightSeed: 21010, hotDeliveries: 46, warmDeliveries: 12, coolDeliveries: 4,
-      coldDeliveries: 1, bikeHits: 2, averageHeat: 75, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 6,
-      rank: 2, nights: 12, bestSales: 84000, newBest: false, firstRecord: false,
-      debugForce: { base: "chicken", prefix: "rush", topping: null, roastedLevel: 1, freshStyle: "whole" },
-    },
-    {
-      debugLabel: "唐辛子余り / 輪切り",
-      sales: 46800, deliveries: 39, bestCombo: 9, masalaRushCount: 0,
-      pepperHeld: 7, pepperSpent: 0, reheatCount: 2, backdoorUses: 2,
-      nightSeed: 21011, hotDeliveries: 24, warmDeliveries: 10, coolDeliveries: 4,
-      coldDeliveries: 1, bikeHits: 1, averageHeat: 68, nightGauge: 0,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 4,
-      rank: 3, nights: 8, bestSales: 61200, newBest: false, firstRecord: false,
-      debugForce: { base: "aloo-gobi", prefix: null, topping: null, roastedLevel: 0, freshStyle: "slices" },
-    },
-    {
-      debugLabel: "唐辛子使用+余り / タマゴ",
-      sales: 81600, deliveries: 68, bestCombo: 18, masalaRushCount: 3,
-      pepperHeld: 5, pepperSpent: 27, reheatCount: 3, backdoorUses: 4,
-      nightSeed: 21012, hotDeliveries: 51, warmDeliveries: 12, coolDeliveries: 4,
-      coldDeliveries: 1, bikeHits: 2, averageHeat: 77, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 6,
-      rank: 2, nights: 13, bestSales: 90000, newBest: false, firstRecord: false,
-      debugForce: { base: "chana", prefix: "rush", topping: "egg", roastedLevel: 2, freshStyle: "slices" },
-    },
-    {
-      debugLabel: "初回記録 / シンプル",
-      sales: 32400, deliveries: 27, bestCombo: 7, masalaRushCount: 0,
-      pepperHeld: 2, pepperSpent: 0, reheatCount: 1, backdoorUses: 1,
-      nightSeed: 21013, hotDeliveries: 18, warmDeliveries: 6, coolDeliveries: 2,
-      coldDeliveries: 1, bikeHits: 0, averageHeat: 71, nightGauge: 0,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 3,
-      rank: 1, nights: 1, bestSales: 32400, newBest: false, firstRecord: true,
-      debugForce: { base: "chana", prefix: null, topping: null, roastedLevel: 0, freshStyle: "whole" },
-    },
-    {
-      debugLabel: "長い名前 / 唐辛子+大盛り",
-      sales: 136800, deliveries: 114, bestCombo: 34, masalaRushCount: 4,
-      pepperHeld: 6, pepperSpent: 36, reheatCount: 4, backdoorUses: 7,
-      nightSeed: 21014, hotDeliveries: 88, warmDeliveries: 18, coolDeliveries: 6,
-      coldDeliveries: 2, bikeHits: 3, averageHeat: 80, nightGauge: 1,
-      nightClosing: true, endReason: "night-gauge", makanaiTier: 6,
-      rank: 1, nights: 20, bestSales: 136800, newBest: true, firstRecord: false,
-      debugForce: { base: "biryani", prefix: "rush", topping: "large", roastedLevel: 2, freshStyle: "slices" },
-    },
-  ];
-
-  function applyResultDebugForce(result, force) {
-    if (!force) return result;
-
-    const recipe = MAKANAI_RECIPES.find((item) => item.id === force.base);
-    const metrics = makanaiMetrics(result);
-    const prefix = force.prefix
-      ? makanaiTraitScores(metrics).find((item) => item.id === force.prefix)
-      : null;
-    if (recipe) {
-      result.makanaiBase = recipe.id;
-      result.makanaiBaseName = localizedText(recipe.name);
-    }
-    result.makanaiPrefix = prefix ? prefix.id : null;
-    result.makanaiPrefixLabel = prefix ? localizedText(prefix.label) : "";
-    result.makanaiTopping = force.topping || null;
-    result.makanaiToppingLabel = "";
-    result.makanaiEggCount = force.topping === "egg" ? 1 : 0;
-    result.makanaiLarge = force.topping === "large";
-    result.makanaiPepperRoastedLevel = force.roastedLevel || 0;
-    result.makanaiPepperFreshStyle = force.freshStyle || null;
-    result.makanaiPepperLeft = force.freshStyle ? Math.max(1, result.pepperHeld || 1) : 0;
-    result.makanaiPepperSpent = force.roastedLevel ? Math.max(PEPPER_RUSH_COST, result.pepperSpent || 0) : 0;
-
-    const parts = [];
-    if (result.makanaiPrefixLabel) parts.push(result.makanaiPrefixLabel);
-    if (result.makanaiBaseName) parts.push(result.makanaiBaseName);
-    result.makanai = parts.join(" ");
-    return result;
-  }
-
-  function preparedResultDebugPreset(index) {
-    const source = RESULT_DEBUG_PRESETS[index];
-    const { debugForce, debugLabel, ...payload } = source;
-    const result = { ...payload, debugLabel };
-    Object.assign(result, generateMakanai(result));
-    return applyResultDebugForce(result, debugForce);
-  }
-
-  // createApp deep-merges scene definitions, so debug controls must not keep
-  // their index only on the pre-registration scene object. This tiny shared
-  // state is closed over by both the registered scene copy and the HTML API.
-  const resultDebugState = { preset: 0 };
-
-  function setResultDebugPreset(index) {
-    const count = RESULT_DEBUG_PRESETS.length;
-    resultDebugState.preset = ((Math.floor(index) % count) + count) % count;
-  }
-
-  const resultDebugScene = {
-    opaque: true,
-    age: 2.6,
-
-    enter() {
-      setGameBgm("off");
-      setResultDebugPreset(0);
-      this.age = 2.6;
-    },
-
-    setPreset(index) {
-      setResultDebugPreset(index);
-      this.age = 2.6;
-    },
-
-    update(dt) {
-      this.age += dt;
-    },
-
-    draw() {
-      const result = preparedResultDebugPreset(resultDebugState.preset);
-      drawMakanaiResult(result, this.age);
-      drawResultActions(this.age);
-
-      // Debug-only navigation marker. Not part of the actual result design.
-      textAlign(CENTER);
-      fontSize(9);
-      fill(...rgba(C.buildingTop, 185));
-      text(
-        `${resultDebugState.preset + 1}/${RESULT_DEBUG_PRESETS.length}  ${result.debugLabel || "RESULT DEBUG"}`,
-        W * 0.5,
-        8
-      );
-    },
-
-    touch(touch) {
-      if (touch.state !== ENDED) return true;
-      if (touch.x < W * 0.5) {
-        setResultDebugPreset(resultDebugState.preset - 1);
-      } else {
-        setResultDebugPreset(resultDebugState.preset + 1);
-      }
-      this.age = 2.6;
-      return true;
-    },
-  };
-
-  if (typeof window !== "undefined" && RESULT_DEBUG_MODE) {
-    window.ROJIURA_RESULT_DEBUG_API = {
-      count: () => RESULT_DEBUG_PRESETS.length,
-      labels: () => RESULT_DEBUG_PRESETS.map((item) => item.debugLabel || "RESULT"),
-      getIndex: () => resultDebugState.preset,
-      setIndex: (index) => setResultDebugPreset(index),
-      next: () => setResultDebugPreset(resultDebugState.preset + 1),
-      prev: () => setResultDebugPreset(resultDebugState.preset - 1),
-      random: () => {
-        if (RESULT_DEBUG_PRESETS.length <= 1) return;
-        let next = resultDebugState.preset;
-        while (next === resultDebugState.preset) {
-          next = Math.floor(Math.random() * RESULT_DEBUG_PRESETS.length);
-        }
-        setResultDebugPreset(next);
-      },
-    };
-  }
-
   const makanaiLeadinScene = {
     opaque: true,
     age: 0,
@@ -12033,14 +10868,10 @@
     id: "rojiura-masala",
     logicalWidth: W,
     logicalHeight: H,
-    initialScene: FONT_DEBUG_MODE
-      ? "fontDebug"
-      : RESULT_DEBUG_MODE
-        ? "resultDebug"
-        : "title",
-    outerBackground: "nightDeep",
+    initialScene: "title",
+    outerBackground: C.night,
     sceneBackground: "night",
-    debug: true,
+    debug: false,
 
     i18n: {
       defaultLanguage: "jp",
@@ -12068,10 +10899,30 @@
       play: playScene,
       makanaiLeadin: makanaiLeadinScene,
       result: resultScene,
-      resultDebug: resultDebugScene,
-      fontDebug: fontDebugScene,
     },
   });
 
+  // Keep scene knowledge here, next to the real input and export guards.
+  if (typeof window !== "undefined" && window.parent !== window && window.CodeaLite?.state) {
+    window.CodeaLite.state.townScenes = {
+      scene() {
+        if (SSE.app.inputLocked()) return "play";
+        const name = SSE.app.current();
+        if (name === "title") return "title";
+        // SSE clones scene definitions when the app is created.
+        const result = SSE.runtime.config.scenes.result;
+        if (name === "result" && !result.exportBusy && result.age >= RESULT_MIN_TAP_TIME) return "end";
+        return "play";
+      },
+      playable: () => !SSE.app.inputLocked() && SSE.app.current() === "play" && !model.nightOver,
+      release() {
+        SSE.input.reset();
+        if (model.deliveryOrderIntro) model.deliveryOrderIntro.armed = false;
+        model.touchActive = false;
+        model.touchId = null;
+        clearKeyboardControlState({ stopSpeed: true });
+      }
+    };
+  }
   installKeyboardControls();
 })();

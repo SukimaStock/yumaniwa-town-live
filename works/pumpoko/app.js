@@ -3,8 +3,9 @@
   const P=root.FruitLabPhysics,S=root.PumpokoStory,D=root.PumpokoPrologue;
   let state=S.create(),pointer=null,touchAxis=0,ui,lastSound=-10,lastPhase='',freshInput=false;
   let musicStatus='loading';
-  const musicReady=()=>!root.SSE.audio.enabled||musicStatus==='ready'||musicStatus==='silent'||(musicStatus==='loading'&&root.SSE.audio.musicPlayers?.pumpoko?.audio?.readyState>=3&&!root.SSE.audio.musicPlayers.pumpoko.audio.error);
-  function applyMusicGate(){state.musicReady=musicReady();if(ui){if(ui.wait)ui.wait.hidden=state.phase!=='title'||state.musicReady||!D.allLoose(state.prologue);if(ui.silent)ui.silent.hidden=musicStatus!=='failed';}}
+  const playableMusic=()=>{const media=root.SSE.audio.musicPlayers?.pumpoko?.audio;return !!media&&!media.error&&(media.readyState>=3||(media.readyState>=2&&media.paused===false));};
+  const musicReady=()=>!root.SSE.audio.enabled||musicStatus==='ready'||musicStatus==='silent'||playableMusic();
+  function applyMusicGate(){state.musicReady=musicReady();if(ui){if(ui.wait)ui.wait.hidden=state.phase!=='title'||state.musicReady||!D.allLoose(state.prologue);if(ui.silent)ui.silent.hidden=state.musicReady||musicStatus!=='failed';}}
   function release(){pointer=null;touchAxis=0;D.release(state.prologue);P.clearInput(state.world);root.SSE.input.reset();root.CodeaLite?.clearPointers();}
   function reset(){release();state=S.create();freshInput=false;lastSound=-10;applyMusicGate();sync();}
   function sync(){
@@ -76,7 +77,14 @@
       const doc=root.document;ui={title:doc.getElementById('title'),controls:doc.getElementById('title-controls'),start:doc.getElementById('start'),rest:doc.getElementById('rest'),status:doc.getElementById('status'),wait:doc.getElementById('audio-wait'),silent:doc.getElementById('continue-silent')};
       root.SSE.audio.preload();
       root.SSE.audio.preload('pumpoko').then(()=>{if(musicStatus!=='loading')return;musicStatus=root.SSE.audio.resourceState('pumpoko').status==='ready'?'ready':'failed';sync();}).catch(()=>{if(musicStatus==='loading'){musicStatus='failed';sync();}});
-      ui.silent?.addEventListener('click',()=>{musicStatus='silent';root.SSE.audio.setEnabled(false);sync();});
+      ui.silent?.addEventListener('click',()=>{if(playableMusic()){sync();return;}musicStatus='silent';
+        // This load failed. Only the sound button should persist a preference.
+        const audio=root.SSE.audio;
+        audio.pauseMusic?.('pumpoko');
+        audio.enabled=false;
+        if(audio.ctx)audio.syncBusVolumes(.08);
+        label();sync();
+      });
       const canvas=doc.getElementById('gameCanvas');
       canvas.addEventListener('contextmenu',event=>event.preventDefault());
       canvas.addEventListener('selectstart',event=>event.preventDefault());
@@ -87,10 +95,23 @@
       });
       const beginMusic=event=>{
         if(event.isTrusted!==true||doc.hidden||root.SSE.lifecycle?.paused||!root.SSE.audio.enabled)return;
+        root.SSE.audio.unlock();
         if(root.SSE.audio.currentMusic==='pumpoko')root.SSE.audio.resumeMusic('pumpoko');
         else root.SSE.audio.playMusic('pumpoko',{restart:false});
       };
       doc.getElementById('gameCanvas').addEventListener('pointerdown',event=>{if(event.isPrimary!==false&&!(event.button>0))beginMusic(event);},{passive:true});
+      // A touch may gain media activation only on release. Reuse the same player.
+      canvas.addEventListener('pointerup',event=>{
+        if(event.pointerType!=='touch'||event.isPrimary===false||!event.isTrusted||doc.hidden||root.SSE.lifecycle?.paused)return;
+        const audio=root.SSE.audio;
+        if(!audio.enabled)return;
+        const ctx=audio.ctx;
+        if(ctx?.state==='suspended'&&audio.contextResumePromise){
+          // A resume issued on touch-down may still be waiting for user activation.
+          ctx.resume().catch(()=>{});
+        }
+        if((ctx&&ctx.state!=='running')||audio.musicPlayers?.pumpoko?.audio?.paused)beginMusic(event);
+      },{passive:true});
       root.addEventListener('keydown',event=>{if(!event.repeat&&!root.SSE.input.isEditable(event)&&root.SSE.input.eventKeys(event).some(key=>root.SSE.input.isBoundKey(key)))beginMusic(event);});
       ui.start.addEventListener('click',event=>{release();beginMusic(event);S.start(state);sync();});
       const button=doc.getElementById('sound');function label(){button.textContent=root.SSE.audio.enabled?'♪':'♪̸';button.setAttribute('aria-pressed',String(root.SSE.audio.enabled));button.setAttribute('aria-label',root.SSE.audio.enabled?'音を切る':'音を入れる');}
@@ -98,7 +119,32 @@
       root.addEventListener('resize',release);root.addEventListener('blur',release);sync();
     }
   });
-  if(new URLSearchParams(root.location.search).get('dev')==='1'){
-    root.PumpokoProbe=()=>({phase:state.phase,elapsed:state.elapsed,finished:state.world.finished,target:state.world.target,returnTitle:state.returnTitle,view:{...state.view},model:P.snapshot(state.world),pointer,axis:touchAxis,prologue:{time:state.prologue.time,loose:state.prologue.seeds.filter(p=>!p.attached).length,held:state.prologue.held},stages:state.world.stages,freshInput,opening:state.opening?.transition.progress,openingFrame:S.openingFrame(state),nursery:S.nurseryPoses(state)});
+  let inTown = false;
+  try { inTown = window.parent !== window && !!window.parent.TownWindow; } catch {}
+  if (inTown) {
+    const reason = 'town-window';
+    const adapter = root.townWindowAdapter = {
+      state: () => root.SSE.lifecycle.reasons.has(reason) ? 'pause' : state.phase === 'title' ? 'title' : 'play',
+      canPause: () => ['opening', 'playing', 'retrying'].includes(state.phase) && !state.world.finished,
+      pause() {
+        if (!adapter.canPause()) return;
+        root.SSE.lifecycle.pause(reason);
+        release();
+        freshInput = true;
+      },
+      resume() {
+        if (adapter.state() !== 'pause') return;
+        release();
+        root.SSE.lifecycle.resume(reason);
+      }
+    };
+    const volume = root.document.getElementById('sound');
+    volume.style.right = 'auto';
+    volume.style.left = 'max(12px,env(safe-area-inset-left))';
+    window.addEventListener('keydown', event => {
+      if (event.code !== 'KeyP' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (adapter.state() === 'pause') adapter.resume();
+      else if (adapter.canPause()) adapter.pause();
+    });
   }
 })(typeof window!=='undefined'?window:globalThis);

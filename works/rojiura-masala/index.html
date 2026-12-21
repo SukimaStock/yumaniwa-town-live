@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <meta name="robots" content="noindex,follow">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#1e1613">
   <title>路地裏マサラ / ROJIURA MASALA — NIGHT CURRY DELIVERY</title>
@@ -36,21 +37,19 @@
       outline: none;
     }
   </style>
-
-<meta name="robots" content="noindex,follow">
 </head>
 <body>
   <canvas id="gameCanvas" tabindex="0" aria-label="路地裏マサラ ゲーム画面"></canvas>
 
   <!-- Low-level Codea-compatible canvas runtime -->
-  <script src="codea-lite.js?v=105"></script>
+  <script src="codea-lite.js?v=visibility-1"></script>
 
   <!-- Reusable SukimaStock experience layer -->
   <script src="sukimastock-engine.js?v=105"></script>
   <script src="analytics-config.js?v=105-staging-analytics"></script>
   <script src="analytics-runtime.js?v=105-staging-analytics"></script>
   <script src="sound-config.js?v=105"></script>
-  <script src="sound-runtime.js?v=105"></script>
+  <script src="sound-runtime.js?v=105-visibility-1"></script>
 
   <!-- App-specific scenes and rules -->
   <script src="makanai-icon.js?v=105"></script>
@@ -58,10 +57,20 @@
   <script src="cat-sprite.js?v=105"></script>
 
   <script src="balance-config.js?v=105"></script>
-  <script src="sketch.js?v=105-save-entry-20261003"></script>
-  <script src="debug-tools.js?v=105"></script>
+  <script src="sketch.js?v=105-save-entry-20261003-viewport37-label-1"></script>
 
   <script>
+    // Town launches directly or through the Patavision frame. Standalone keeps its own preference.
+    let townLanguage;
+    try {
+      const town = window.parent.TownLanguage || window.parent.parent.TownLanguage;
+      townLanguage = town?.current?.();
+    } catch (_) { /* Cross-origin embed */ }
+    if (townLanguage === 'ja' || townLanguage === 'en') {
+      // Set only this visit; i18n.set would persist over the standalone setting.
+      SSE.i18n.language = townLanguage === 'en' ? 'en' : 'jp';
+      document.documentElement.lang = townLanguage;
+    }
     CodeaLite.start("gameCanvas");
   </script>
 </body>
