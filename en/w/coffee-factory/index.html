@@ -72,10 +72,11 @@
       // Preserve the static hrefs for crawlers and script-free navigation.
       document.addEventListener("DOMContentLoaded", function () {
         if (!document.querySelectorAll) return;
-        var links=document.querySelectorAll(".actions a, .language a");
+        var links=document.querySelectorAll(".actions a, .language a, .articles a");
         var town=new URL("../../../",window.location.href);
         for (var i=0;i<links.length;i++) {
           var target=new URL(links[i].getAttribute("href"),window.location.href);
+          if(target.origin!==town.origin)continue;
           if(target.pathname===town.pathname)target.searchParams.set("lang","en");
           campaign.forEach(function(value,key){target.searchParams.set(key,value);});
           links[i].setAttribute("href",target.href);

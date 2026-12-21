@@ -46,7 +46,43 @@ figure{margin:26px 0 28px}figure img{display:block;width:100%;height:auto;border
 .paper .video-citation a,.paper .media-note a{display:block;margin-top:6px}
 .paper .media-note{background:#f3ede2;border-style:dashed}
 .afterword .links a{min-height:44px}
-</style></head><body><main>
+</style><script>
+(function () {
+  const loc = window.location;
+  if (window !== window.parent || loc.origin !== 'https://yumaniwa.town' ||
+      !/^[/]shinpo[/](?:[a-z0-9-]+[/])?(?:index[.]html)?$/.test(loc.pathname)) return;
+  const incoming = new URLSearchParams(loc.search);
+  const tags = new URLSearchParams();
+  for (const key of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term']) {
+    const value = incoming.get(key);
+    if (value) tags.set(key, value);
+  }
+  if (tags.toString()) document.addEventListener('DOMContentLoaded', function () {
+    for (const link of document.querySelectorAll('a[href]:not([download])')) {
+      const href = link.getAttribute('href');
+      if (!href || href.startsWith('#')) continue;
+      let dest;
+      try { dest = new URL(href, loc.href); } catch { continue; }
+      if (dest.origin !== loc.origin ||
+          !/^[/](?:(?:en[/])?w[/][a-z0-9-]+[/]|shinpo[/](?:[a-z0-9-]+[/])?)?$/.test(dest.pathname)) continue;
+      tags.forEach((value,key) => {
+        if (!dest.searchParams.has(key)) dest.searchParams.set(key,value);
+      });
+      link.setAttribute('href', dest.href);
+    }
+  });
+  if (window.plausible) return;
+  const tracker = window.plausible = function () {
+    (tracker.q = tracker.q || []).push(arguments);
+  };
+  tracker.init = options => { tracker.o = options || {}; };
+  tracker.init();
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = 'https://plausible.io/js/pa-sYe-y0PqpZapFe6FJVlK2.js';
+  document.head.appendChild(script);
+})();
+</script></head><body><main>
 <nav aria-label="町内移動"><span>湯間庭新報 / 2026年05月22日</span><div class="nav-links"><a href="../">バックナンバー</a><a href="../../?place=shinpo_board">掲示板に戻る ↗</a></div></nav>
 <article class="paper" aria-labelledby="article-title"><div class="mast">湯 間 庭 新 報</div>
 <figure><img src="../../assets/shinpo/backnumber/board-game-cover.png" width="1280" height="670" alt="「ボードゲームの作り方」が分からなかったので、アプリで再現してみたの元note掲載見出し画像" fetchpriority="high"></figure>
