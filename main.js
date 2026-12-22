@@ -8152,6 +8152,7 @@ window.closeWorkPlayer = function() {
 function finishWorkClose(){
     if (!isWorkPlayerOpen) return;
 
+    const returnedPlay = window.TownWindow?.finishPlay?.();
     window.TownWindow?.detach();
     var closedWorkId = currentWorkId;
     if (closedWorkId && displayedWork === closedWorkId) {
@@ -8218,7 +8219,7 @@ function finishWorkClose(){
         closedWorkId &&
         workPlayerReturnDestinationId
     ) {
-        lastClosedWorkId = closedWorkId;
+        lastClosedWorkId = returnedPlay?.id === closedWorkId ? closedWorkId : null;
 
         destinationReturnGuideText =
             "店先に戻ってきました。\n" +
@@ -8239,6 +8240,11 @@ function finishWorkClose(){
     // 直リンク専用案内は、最初の作品を閉じた時だけ。
     window.TownVisits?.closed(closedWorkId, isDirectWorkVisit);
     window.TownRoutes?.closed(closedWorkId);
+    if (returnedPlay && returnedPlay.id === closedWorkId) {
+        window.dispatchEvent(new CustomEvent("yumaniwa:played-return", {
+            detail: Object.freeze({...returnedPlay, source: isDirectWorkVisit ? "direct" : "town"})
+        }));
+    }
     isDirectWorkVisit = false;
     workPlayerReturnDestinationId = null;
 
