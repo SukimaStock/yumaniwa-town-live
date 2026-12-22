@@ -20,7 +20,8 @@ const articleCatalog=require('../tools/shinpo-migrate.cjs').articleCatalog({env:
 const canonical={
   "works/pumpoko/index.html": "e03caabef14f374d0105f8c4997c8e1b19ff2ca7",
   "works/pumpoko/style.css": "b42d76baefa4f3b19d3efc79dd65db9cfe25c88b",
-  "works/pumpoko/app.js": "b0546d0886a7fc59bf3b26bd78d64eb738941141",
+  // Phase 07: staging 88acb532262c23678171d71333b9b51edcc310b8, omitting only the dev probe as before.
+  "works/pumpoko/app.js": "38c628bfa286a18fe43e532365f3160200a9dbd8",
   "works/pumpoko/physics.js": "802a02b8312fadb04095055a02b7daa1f0b4fdd8",
   "works/pumpoko/world.js": "be733cc250b02d4b9d5d267ad9b2aee4fdb73900",
   "works/pumpoko/courses.js": "da2f86974fdeef38e55ecf507e1bd0ecf841e141",
