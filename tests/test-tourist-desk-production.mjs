@@ -16,7 +16,8 @@ test('v36 production entry preserves canonical URL, local runtime dependencies, 
  assert.match(head,/<title>湯間庭町 観光協会｜町の案内・町内案内図<\/title>/);
  assert.match(head,/<meta name="description" content="[^"]+"/);
  const scripts=[...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(m=>m[1]);
- assert.deepEqual(scripts,['analytics.js?v=0.36']);
+ assert.deepEqual(scripts,['../../assets/paper-copy.js?v=0830','analytics.js?v=0.36']);
+ assert.equal(createHash('sha256').update(read('assets/paper-copy.js')).digest('hex'),'644904e83825f21fdb28b3cc98ed2c30433f54c1df4859e00f2458cf50036874');
  for(const src of scripts)assert.ok(existsSync(fileURLToPath(new URL(src,new URL('index.html',desk)))),src);
  assert.doesNotMatch(html,/<script[^>]+src="(?:app\.js|\.\.\/.*(?:engine|lab))/);
  assert.match(html,/const authorMode=false;/);
