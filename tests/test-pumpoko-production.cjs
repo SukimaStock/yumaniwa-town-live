@@ -107,9 +107,11 @@ test('PUMPOKO runtime stays byte-exact; exact SEO fields and touch2 script',()=>
     assert.ok(fs.existsSync(full),'missing verified source: '+name);
     if(name==='works/pumpoko/index.html'){
       const baseline=execFileSync('git',['cat-file','blob',expected],{cwd:root,encoding:'utf8'});
-      const allowed=baseline.replace('<script src="./app.js"></script>','<script src="./app.js?v=touch2"></script>').replace('<meta name="robots" content="noindex,nofollow">','<meta name="robots" content="noindex,follow">').replace('<title>PUMPOKO 02</title>','<title>PUMPOKO</title>');
+      const previous=baseline.replace('<script src="./app.js"></script>','<script src="./app.js?v=touch2"></script>').replace('<meta name="robots" content="noindex,nofollow">','<meta name="robots" content="noindex,follow">').replace('<title>PUMPOKO 02</title>','<title>PUMPOKO</title>');
+      assert.equal(execFileSync('git',['hash-object','--stdin'],{input:previous,cwd:root,encoding:'utf8'}).trim(),'ef32e881005cab810197c5e2459ea57e2d4876d6');
+      const allowed=previous.replace('<meta charset="utf-8">','<meta charset="utf-8">\n<meta name="author" content="SukimaStock">\n<link rel="author" href="https://yumaniwa.town/press/">');
       assert.equal(fs.readFileSync(full,'utf8'),allowed,'expected exact production head and touch2 script');
-      assert.equal(execFileSync('git',['hash-object',full],{cwd:root,encoding:'utf8'}).trim(),'ef32e881005cab810197c5e2459ea57e2d4876d6');
+      assert.equal(execFileSync('git',['hash-object',full],{cwd:root,encoding:'utf8'}).trim(),'ad969fff4b451ed32866ac6b25f4daa9a5f131cb');
     }else assert.equal(execFileSync('git',['hash-object',full],{cwd:root,encoding:'utf8'}).trim(),expected,'different blob: '+name);
   }
   const actual=fs.readdirSync(path.join(root,'works/pumpoko'),{withFileTypes:true});
